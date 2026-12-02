@@ -1,0 +1,4 @@
+boards,native_ber,native_ubr,native_uniqueness,native_uniformity,cal_ber,cal_ubr,cal_uniqueness,cal_uniformity
+b1,0.01586,0.1016,,0.406,0.0,0.0,,0.445
+b1+b2,0.01770,0.1133,0.6172,0.4648,0.0,0.0,0.6016,0.4805
+b1+b2+b3,0.01883,0.1224,0.5625,0.4922,0.0,0.0,0.5312,0.4896

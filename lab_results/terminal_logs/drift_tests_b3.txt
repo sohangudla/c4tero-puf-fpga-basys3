@@ -1,0 +1,12 @@
+> python sw\drift_test.py --port COM4 --board b3 --mode off
+reference key read at 34.9 degC
+automatic recalibration off, threshold 4.0 degC
+52 samples, 8 s .. 970 s, 34.8 -> 43.7 degC, events 1 (the initial reference recalibration), HD to reference 0/128 in every sample
+(run ended by a USB disconnect at 970 s; all samples were already written; full data: ../drift_off_b3.csv)
+
+> python sw\drift_test.py --port COM4 --board b3 --mode on --thr-c 2
+reference key read at 46.6 degC
+automatic recalibration on, threshold 2.0 degC
+32 samples, 8 s .. 582 s, 46.5 -> 51.9 degC, events 1 -> 7 (6 automatic recalibrations), HD to reference 0/128 in every sample
+stopped (Ctrl+C); full data: ../drift_on_b3.csv
+Heat source: warm air near the board (no hair dryer / heat chamber available), so the range is limited to 35-52 degC.

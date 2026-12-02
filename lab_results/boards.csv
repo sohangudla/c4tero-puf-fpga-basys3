@@ -1,0 +1,7 @@
+board,com_port,stable_oc_i,stable_oc_i64,die_temp_c
+b1,COM3,64,64,39.6-39.9
+b2,COM6,64,64,31.5-32.6
+b3,COM4,64,64,33.2-35.7
+b1_auto,COM3,,,34.1
+b2_auto,COM6,,,31.1
+b3_auto,COM4,,,33.0

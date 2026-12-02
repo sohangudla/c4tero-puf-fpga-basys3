@@ -1,0 +1,21 @@
+{
+  "board": "b1",
+  "port": "COM3",
+  "n": 500,
+  "environment": [
+    {
+      "step": "native",
+      "time": "2026-11-27 15:55:15",
+      "temp_c": 39.87,
+      "vccint_v": 1.0063
+    },
+    {
+      "step": "calibrated",
+      "time": "2026-11-27 15:56:36",
+      "temp_c": 39.62,
+      "vccint_v": 1.0049
+    }
+  ],
+  "stable_oc1": 64,
+  "stable_oc2": 64
+}

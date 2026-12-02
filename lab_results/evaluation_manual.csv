@@ -1,0 +1,4 @@
+setting,ber,ubr,uniqueness,uniformity,entropy,acf_outside,evals
+native,0.01883,0.1224,0.5625,0.4922,0.9889,0.026,100
+calibrated,0.0,0.0,0.5312,0.4896,0.9968,0.031,100
+calibrated + TMV11,0.0,0.0,0.5312,0.4896,0.9968,0.031,20

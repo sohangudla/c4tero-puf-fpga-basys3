@@ -1,10 +1,13 @@
 .Xil/
 *.jou
+*.log
 *.vcd
-*.vvp
 *.wdb
 *.dcp
 xsim.dir/
 __pycache__/
+*.pyc
 ~$*
-uppaal_path.txt
+c4tero_puf_gui/
+build/
+*.zip

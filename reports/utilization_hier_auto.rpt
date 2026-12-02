@@ -1,0 +1,107 @@
+Copyright 1986-2018 Xilinx, Inc. All Rights Reserved.
+------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2018.2 (win64) Build 2258646 Thu Jun 14 20:03:12 MDT 2018
+| Date         : Thu Nov 26 10:48:11 2026
+| Host         : DESKTOP-2FOHBE2 running 64-bit major release  (build 9200)
+| Command      : report_utilization -hierarchical -file reports/utilization_hier_auto.rpt
+| Design       : c4tero_puf_top
+| Device       : 7a35tcpg236-1
+| Design State : Fully Placed
+------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++--------------------------+------------------------------+------------+------------+---------+------+------+--------+--------+--------------+
+|         Instance         |            Module            | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP48 Blocks |
++--------------------------+------------------------------+------------+------------+---------+------+------+--------+--------+--------------+
+| c4tero_puf_top           |                        (top) |       1982 |       1974 |       8 |    0 | 1153 |      0 |      0 |            1 |
+|   (c4tero_puf_top)       |                        (top) |          8 |          8 |       0 |    0 |   55 |      0 |      0 |            1 |
+|   u_array                |                 c4tero_array |        743 |        735 |       8 |    0 |  128 |      0 |      0 |            0 |
+|     (u_array)            |                 c4tero_array |        103 |         95 |       8 |    0 |    0 |      0 |      0 |            0 |
+|     gen_cells[0].u_cell  |                  c4tero_cell |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[10].u_cell |  c4tero_cell__parameterized9 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[11].u_cell | c4tero_cell__parameterized10 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[12].u_cell | c4tero_cell__parameterized11 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[13].u_cell | c4tero_cell__parameterized12 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[14].u_cell | c4tero_cell__parameterized13 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[15].u_cell | c4tero_cell__parameterized14 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[16].u_cell | c4tero_cell__parameterized15 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[17].u_cell | c4tero_cell__parameterized16 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[18].u_cell | c4tero_cell__parameterized17 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[19].u_cell | c4tero_cell__parameterized18 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[1].u_cell  |  c4tero_cell__parameterized0 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[20].u_cell | c4tero_cell__parameterized19 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[21].u_cell | c4tero_cell__parameterized20 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[22].u_cell | c4tero_cell__parameterized21 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[23].u_cell | c4tero_cell__parameterized22 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[24].u_cell | c4tero_cell__parameterized23 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[25].u_cell | c4tero_cell__parameterized24 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[26].u_cell | c4tero_cell__parameterized25 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[27].u_cell | c4tero_cell__parameterized26 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[28].u_cell | c4tero_cell__parameterized27 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[29].u_cell | c4tero_cell__parameterized28 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[2].u_cell  |  c4tero_cell__parameterized1 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[30].u_cell | c4tero_cell__parameterized29 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[31].u_cell | c4tero_cell__parameterized30 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[32].u_cell | c4tero_cell__parameterized31 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[33].u_cell | c4tero_cell__parameterized32 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[34].u_cell | c4tero_cell__parameterized33 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[35].u_cell | c4tero_cell__parameterized34 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[36].u_cell | c4tero_cell__parameterized35 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[37].u_cell | c4tero_cell__parameterized36 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[38].u_cell | c4tero_cell__parameterized37 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[39].u_cell | c4tero_cell__parameterized38 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[3].u_cell  |  c4tero_cell__parameterized2 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[40].u_cell | c4tero_cell__parameterized39 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[41].u_cell | c4tero_cell__parameterized40 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[42].u_cell | c4tero_cell__parameterized41 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[43].u_cell | c4tero_cell__parameterized42 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[44].u_cell | c4tero_cell__parameterized43 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[45].u_cell | c4tero_cell__parameterized44 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[46].u_cell | c4tero_cell__parameterized45 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[47].u_cell | c4tero_cell__parameterized46 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[48].u_cell | c4tero_cell__parameterized47 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[49].u_cell | c4tero_cell__parameterized48 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[4].u_cell  |  c4tero_cell__parameterized3 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[50].u_cell | c4tero_cell__parameterized49 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[51].u_cell | c4tero_cell__parameterized50 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[52].u_cell | c4tero_cell__parameterized51 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[53].u_cell | c4tero_cell__parameterized52 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[54].u_cell | c4tero_cell__parameterized53 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[55].u_cell | c4tero_cell__parameterized54 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[56].u_cell | c4tero_cell__parameterized55 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[57].u_cell | c4tero_cell__parameterized56 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[58].u_cell | c4tero_cell__parameterized57 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[59].u_cell | c4tero_cell__parameterized58 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[5].u_cell  |  c4tero_cell__parameterized4 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[60].u_cell | c4tero_cell__parameterized59 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[61].u_cell | c4tero_cell__parameterized60 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[62].u_cell | c4tero_cell__parameterized61 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[63].u_cell | c4tero_cell__parameterized62 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[6].u_cell  |  c4tero_cell__parameterized5 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[7].u_cell  |  c4tero_cell__parameterized6 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[8].u_cell  |  c4tero_cell__parameterized7 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|     gen_cells[9].u_cell  |  c4tero_cell__parameterized8 |         10 |         10 |       0 |    0 |    2 |      0 |      0 |            0 |
+|   u_ctrl                 |               puf_controller |        522 |        522 |       0 |    0 |  298 |      0 |      0 |            0 |
+|   u_db_d                 |                     debounce |          9 |          9 |       0 |    0 |   28 |      0 |      0 |            0 |
+|   u_db_l                 |                   debounce_0 |         10 |         10 |       0 |    0 |   28 |      0 |      0 |            0 |
+|   u_db_r                 |                   debounce_1 |          9 |          9 |       0 |    0 |   28 |      0 |      0 |            0 |
+|   u_db_u                 |                   debounce_2 |          9 |          9 |       0 |    0 |   28 |      0 |      0 |            0 |
+|   u_display              |                 seg7_display |         10 |         10 |       0 |    0 |   17 |      0 |      0 |            0 |
+|   u_engine               |                 calib_engine |        375 |        375 |       0 |    0 |  308 |      0 |      0 |            0 |
+|   u_meas                 |                     puf_meas |        159 |        159 |       0 |    0 |   89 |      0 |      0 |            0 |
+|   u_tmv11                |                        tmv11 |          9 |          9 |       0 |    0 |   10 |      0 |      0 |            0 |
+|   u_uart_rx              |                      uart_rx |         54 |         54 |       0 |    0 |   43 |      0 |      0 |            0 |
+|   u_uart_tx              |                      uart_tx |         26 |         26 |       0 |    0 |   26 |      0 |      0 |            0 |
+|   u_xadc                 |                 xadc_monitor |         74 |         74 |       0 |    0 |   67 |      0 |      0 |            0 |
++--------------------------+------------------------------+------------+------------+---------+------+------+--------+--------+--------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+

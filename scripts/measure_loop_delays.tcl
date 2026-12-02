@@ -1,77 +1,95 @@
 #==============================================================================
-# Script: measure_loop_delays.tcl
-# Description: Measures L1 and L2 net delays on routed C4TERO cells
+# measure_loop_delays.tcl - post-route net delays of every C4TERO cell
+# Reference: IEEE TCSI 72(2), 2025, Fig. 4b (slow-corner STA net delays:
+#            O0->LUT 814 ps, O2->MX3 582 ps, L1 638 ps, L2 639 ps on XC7A100T).
+# For each cell and branch it reports the routed delay (slow corner, max) of:
+#   O0->LUT (CC0 and CC1), O2->MX3 (CC0 and CC1), the loop net, the en net.
+# Output: reports/loop_delays.csv and a summary in reports/loop_delays.rpt
+# Usage: source after routing (scripts/build.tcl does this).
 #==============================================================================
 
-# Auto-open design if not already open
-if {[llength [get_designs -quiet]] == 0} {
-    if {[file exists "c4tero_puf_top_routed.dcp"]} {
-        puts ">> Loading routed checkpoint c4tero_puf_top_routed.dcp..."
-        open_checkpoint "c4tero_puf_top_routed.dcp"
-    } elseif {[file exists "c4tero_puf_gui/c4tero_puf_gui.runs/impl_1/c4tero_puf_top_routed.dcp"]} {
-        puts ">> Loading routed checkpoint c4tero_puf_gui/c4tero_puf_gui.runs/impl_1/c4tero_puf_top_routed.dcp..."
-        open_checkpoint "c4tero_puf_gui/c4tero_puf_gui.runs/impl_1/c4tero_puf_top_routed.dcp"
-    } else {
-        catch { open_run impl_1 }
-    }
+if {![info exists c4tero_delay_tag]} { set c4tero_delay_tag "" }
+
+# routed net delay (ps) from the net's driver to one load pin, slow corner max
+proc c4tero_ndelay {drv_pin load_pin} {
+    set net [get_nets -of_objects [get_pins $drv_pin]]
+    set d   [get_net_delays -of_objects $net -to [get_pins $load_pin]]
+    if {[llength $d] == 0} { return -1 }
+    return [get_property SLOW_MAX [lindex $d 0]]
 }
 
-puts "========================================================================"
-puts ">> POST-ROUTE C4TERO LOOP DELAY MATCHING REPORT (L1 vs L2)"
-puts "========================================================================"
-puts [format "%-10s | %-15s | %-15s | %-15s" "Cell" "L1 Delay (ps)" "L2 Delay (ps)" "Delta T (ps)"]
-puts "------------------------------------------------------------------------"
+# clock arrival (ps) at a FF, slow corner (endpoint clock delay of its D pin)
+proc c4tero_clk_arrival {ff} {
+    set p [get_timing_paths -to [get_pins $ff/D] -max_paths 1 -setup]
+    if {[llength $p] == 0} { return 0 }
+    return [expr {round([get_property ENDPOINT_CLOCK_DELAY $p] * 1000)}]
+}
 
-set max_delta 0
-set total_delta 0
-set valid_count 0
+# LUT input-to-output delay (ps, slow max) of the en pass LUT: the pin
+# choice changes this, not the net delay
+proc c4tero_lut_delay {lut} {
+    set arc [get_timing_arcs -from [get_pins $lut/I0] -to [get_pins $lut/O]]
+    if {[llength $arc] == 0} { return 0 }
+    set d 0
+    foreach p {DELAY_SLOW_MAX_RISE DELAY_SLOW_MAX_FALL} {
+        if {![catch {set v [get_property $p [lindex $arc 0]]}] && $v ne "" && $v > $d} { set d $v }
+    }
+    return [expr {round($d * 1000)}]
+}
 
+set rows {}
+set sum_skew 0.0; set max_skew 0.0; set max_en 0.0; set n 0
 for {set i 0} {$i < 64} {incr i} {
-    set l1_net [get_nets -quiet "u_array/gen_cells\[$i\].u_cell/loop_L1"]
-    if {[llength $l1_net] == 0} {
-        set l1_net [get_nets -quiet "*gen_cells\[$i\]*loop_L1*"]
+    set c "u_array/gen_cells\[$i\].u_cell"
+    set r [list $i]
+    foreach br {up down} {
+        lappend r [c4tero_ndelay $c/CC_${br}0_inst/O[0] $c/lut1_${br}_s/I3]
+        lappend r [c4tero_ndelay $c/CC_${br}1_inst/O[0] $c/lut5_${br}_s/I3]
+        lappend r [c4tero_ndelay $c/CC_${br}0_inst/O[2] $c/CC_${br}0_inst/DI[3]]
+        lappend r [c4tero_ndelay $c/CC_${br}1_inst/O[2] $c/CC_${br}1_inst/DI[3]]
     }
-    set l2_net [get_nets -quiet "u_array/gen_cells\[$i\].u_cell/loop_L2"]
-    if {[llength $l2_net] == 0} {
-        set l2_net [get_nets -quiet "*gen_cells\[$i\]*loop_L2*"]
-    }
-
-    if {[llength $l1_net] > 0 && [llength $l2_net] > 0} {
-        # Extract net delay to feedback CYINIT pin using SLOW_MAX property
-        set nd1 [get_net_delays -quiet -of_objects $l1_net -filter {TO_PIN =~ *CC_down0_inst/CYINIT*}]
-        if {[llength $nd1] == 0} {
-            set nd1 [get_net_delays -quiet -of_objects $l1_net]
-            set nd1 [lindex $nd1 end]
-        } else {
-            set nd1 [lindex $nd1 0]
-        }
-
-        set nd2 [get_net_delays -quiet -of_objects $l2_net -filter {TO_PIN =~ *CC_up0_inst/CYINIT*}]
-        if {[llength $nd2] == 0} {
-            set nd2 [get_net_delays -quiet -of_objects $l2_net]
-            set nd2 [lindex $nd2 end]
-        } else {
-            set nd2 [lindex $nd2 0]
-        }
-
-        set d1_ps [get_property -quiet SLOW_MAX $nd1]
-        set d2_ps [get_property -quiet SLOW_MAX $nd2]
-
-        if {$d1_ps ne "" && $d2_ps ne ""} {
-            set delta [expr {abs($d1_ps - $d2_ps)}]
-            if {$delta > $max_delta} { set max_delta $delta }
-            set total_delta [expr {$total_delta + $delta}]
-            incr valid_count
-            puts [format "Cell %-5d | %-15d | %-15d | %-15d" $i $d1_ps $d2_ps $delta]
-        }
-    }
+    set l1  [c4tero_ndelay $c/CC_up1_inst/CO[3]   $c/CC_down0_inst/CYINIT]
+    set l2  [c4tero_ndelay $c/CC_down1_inst/CO[3] $c/CC_up0_inst/CYINIT]
+    # en: per-branch FF -> pass LUT net; the clock skew between the two en
+    # FFs (same clock) is added to the up branch
+    set enu [c4tero_ndelay $c/en_ff_up_inst/Q   $c/lut0_up_inst/I0]
+    set end [c4tero_ndelay $c/en_ff_down_inst/Q $c/lut0_down_inst/I0]
+    set enu [expr {$enu + [c4tero_clk_arrival $c/en_ff_up_inst] - [c4tero_clk_arrival $c/en_ff_down_inst]}]
+    set enu [expr {$enu + [c4tero_lut_delay $c/lut0_up_inst]}]
+    set end [expr {$end + [c4tero_lut_delay $c/lut0_down_inst]}]
+    lappend r $l1 $l2 $enu $end
+    # branch total of the routed segments that differ between branches
+    set up_sum [expr {[lindex $r 1] + [lindex $r 2] + [lindex $r 3] + [lindex $r 4] + $l1 + $enu}]
+    set dn_sum [expr {[lindex $r 5] + [lindex $r 6] + [lindex $r 7] + [lindex $r 8] + $l2 + $end}]
+    set skew [expr {abs($up_sum - $dn_sum)}]
+    lappend r $up_sum $dn_sum $skew
+    lappend rows $r
+    set sum_skew [expr {$sum_skew + $skew}]
+    if {$skew > $max_skew} { set max_skew $skew }
+    set ensk [expr {abs($enu - $end)}]
+    if {$ensk > $max_en} { set max_en $ensk }
+    incr n
 }
 
-puts "------------------------------------------------------------------------"
-if {$valid_count > 0} {
-    set avg_delta [expr {$total_delta / double($valid_count)}]
-    puts [format ">> Evaluated %d cells. Average Skew: %.2f ps, Max Skew: %d ps" $valid_count $avg_delta $max_delta]
-} else {
-    puts ">> Note: To extract delays, run with an open implemented design: open_run impl_1"
+file mkdir reports
+set fp [open "reports/loop_delays${c4tero_delay_tag}.csv" w]
+puts $fp "cell,up_O0_LUT_cc0,up_O0_LUT_cc1,up_O2_MX3_cc0,up_O2_MX3_cc1,down_O0_LUT_cc0,down_O0_LUT_cc1,down_O2_MX3_cc0,down_O2_MX3_cc1,L1,L2,en_up(net+lut+clk_skew),en_down(net+lut),up_total,down_total,skew"
+foreach r $rows { puts $fp [join $r ","] }
+close $fp
+
+set fp [open "reports/loop_delays${c4tero_delay_tag}.rpt" w]
+puts $fp "C4TERO post-route net delays (slow corner, max, ps, driver to load incl. site delay)"
+puts $fp "Paper Fig. 4b (XC7A100T): O0->LUT 814, O2->MX3 582, L1 638, L2 639"
+puts $fp ""
+puts $fp [format "%-5s %-17s %-17s %-11s %-11s %-11s %-6s" cell "O0->LUT up/dn" "O2->MX3 up/dn" "L1" "L2" "en up/dn" skew]
+foreach r $rows {
+    puts $fp [format "%-5s %-17s %-17s %-11s %-11s %-11s %-6s" [lindex $r 0] \
+        "[lindex $r 1]/[lindex $r 5]" "[lindex $r 3]/[lindex $r 7]" [lindex $r 9] [lindex $r 10] \
+        "[lindex $r 11]/[lindex $r 12]" [format %.0f [lindex $r 15]]]
 }
-puts "========================================================================"
+puts $fp ""
+puts $fp [format "cells: %d   mean branch skew: %.1f ps   max branch skew: %.0f ps   max en skew: %.0f ps" \
+          $n [expr {$sum_skew / $n}] $max_skew $max_en]
+close $fp
+puts [format ">> loop delays: mean branch skew %.1f ps, max %.0f ps, max en skew %.0f ps (reports/loop_delays${c4tero_delay_tag}.rpt)" \
+      [expr {$sum_skew / $n}] $max_skew $max_en]

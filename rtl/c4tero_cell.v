@@ -1,283 +1,172 @@
 //=============================================================================
 // Module: c4tero_cell
-// Description: Configurable Cascaded Carry Chains TERO PUF Cell
-// Reference: "C4TERO: Configurable Cascaded Carry Chains for High Reliability
-//             TERO PUFs on FPGAs", IEEE TCSI 2025.
+// Description: Configurable Cascaded Carry Chains TERO PUF cell
+// Reference: F. Spagnolo et al., "C4TERO: Configurable Cascaded Carry Chains
+//            for High Reliability TERO PUFs on FPGAs", IEEE TCSI 72(2), 2025.
+//            Fig. 2 (cell structure), Table II (configurations).
 // Target: Xilinx 7-Series (Artix-7 XC7A35T on Digilent Basys-3)
+//
+// Notes
+//  * LUT INIT values were derived from Table II and checked row by row against
+//    it (all 16 rows match). The paper's Fig. 2 VHDL sketch for CCdown0
+//    (X"8C8C8C8C20DF20DF") does NOT match Table II, so it is not used here.
+//  * Placement of the four CARRY4s and their LUTs is fixed by
+//    constrs/c4tero_floorplan.tcl (manual floorplan / hard macro).
+//  * Nothing but the two loops and the readout XOR is connected to the loop
+//    nets: the old tero_clk debug output loaded L1 only and was removed.
+//  * Simulation: the hardware branch is a zero-delay combinational loop and
+//    cannot be simulated functionally. Define C4TERO_BEHAV_SIM to use the
+//    statistical behavioural model below (RTL simulation), or simulate the
+//    post-route timing netlist (scripts/run_timesim_cell.tcl).
 //=============================================================================
 
 `timescale 1ns / 1ps
 
 (* KEEP_HIERARCHY = "TRUE" *)
 module c4tero_cell #(
-    parameter SIM_DELAY_UP   = 0.638, // Nominal slow-corner L1 delay (ns)
-    parameter SIM_DELAY_DOWN = 0.639  // Nominal slow-corner L2 delay (ns)
+    // Behavioural-model parameters (ignored by synthesis)
+    parameter integer CELL_ID      = 0,
+    parameter integer CHIP_SEED    = 1,
+    parameter integer MISMATCH_FS  = 20000,   // sigma of static branch mismatch (fs)
+    parameter integer TEMPCO_FS    = 300,     // sigma of mismatch drift (fs per degC)
+    parameter integer NOISE_FS     = 1000,    // sigma of per-evaluation noise (fs)
+    parameter real    TCOL_K       = 2.0e5    // time-to-collapse (ns) = TCOL_K / |dT in ps|
 )(
-    input  wire       en,          // Global enable signal to start transient race
-    input  wire [2:0] conf,        // 3-bit runtime configuration (0 to 7)
-    output wire       puf_resp,    // Final PUF response bit (isolated from loop)
-    output wire       tero_clk     // Transient oscillation monitor output
+    input  wire       clk,         // launches en from one flip-flop per branch
+    input  wire       en,          // starts the transient race (from the array demux)
+    input  wire [2:0] conf,        // runtime configuration Conf[2:0]
+    output wire       puf_resp     // response: last XOR of CCdown1 (outside the loop)
 );
 
-    //-------------------------------------------------------------------------
-    // Internal loop signals (Feedback nets preserved with DONT_TOUCH)
-    //-------------------------------------------------------------------------
-    (* DONT_TOUCH = "TRUE", KEEP = "TRUE" *) wire loop_L1; // Up branch output -> Down branch input
-    (* DONT_TOUCH = "TRUE", KEEP = "TRUE" *) wire loop_L2; // Down branch output -> Up branch input
-
-    // Branch Up internal signals
-    wire [3:0] co_up0, o_up0;
-    wire [3:0] di_up0, s_up0;
-    wire [3:0] co_up1, o_up1;
-    wire [3:0] di_up1, s_up1;
-    wire       s1_up, d1_up;
-    wire       s3_up;
-    wire       s5_up, d5_up;
-    wire       s7_up;
-
-    // Branch Down internal signals
-    wire [3:0] co_down0, o_down0;
-    wire [3:0] di_down0, s_down0;
-    wire [3:0] co_down1, o_down1;
-    wire [3:0] di_down1, s_down1;
-    wire       s1_down, d1_down;
-    wire       s3_down;
-    wire       s5_down, d5_down;
-    wire       s7_down;
-
-`ifdef SIMULATION_BEHAVIORAL
-`define USE_BEHAV_SIM
-`endif
-`ifdef XILINX_SIMULATOR
-`define USE_BEHAV_SIM
-`endif
-
-`ifndef USE_BEHAV_SIM
+`ifndef C4TERO_BEHAV_SIM
     //=========================================================================
-    // HARDWARE IMPLEMENTATION: Explicit Xilinx 7-Series Primitives
+    // HARDWARE: explicit 7-series primitives (Fig. 2)
     //=========================================================================
+    (* DONT_TOUCH = "TRUE", KEEP = "TRUE" *) wire loop_L1;  // up branch out  -> CCdown0 CYINIT
+    (* DONT_TOUCH = "TRUE", KEEP = "TRUE" *) wire loop_L2;  // down branch out -> CCup0 CYINIT
 
-    //-------------------------------------------------------------------------
-    // UP BRANCH: Soft-Configuration LUTs (Corrected Table II & Fig. 2)
-    //-------------------------------------------------------------------------
-    // lut1_up: computes S1_up (O6) and D1_up (O5)
-    (* DONT_TOUCH = "TRUE" *)
-    LUT6_2 #(
-        .INIT(64'h8C8C8C8CAC53AC53)
-    ) lut1_up_inst (
-        .O6(s1_up),
-        .O5(d1_up),
-        .I0(conf[0]),
-        .I1(conf[1]),
-        .I2(conf[2]),
-        .I3(o_up0[0]),
-        .I4(1'b0),
-        .I5(1'b1)
-    );
+    wire       en_up, en_down, en_q_up, en_q_down;
+    wire [3:0] co_up0, o_up0, co_up1, o_up1;
+    wire [3:0] co_down0, o_down0, co_down1, o_down1;
+    wire       s1_up, d1_up, s3_up, s5_up, d5_up, s7_up;
+    wire       s1_down, d1_down, s3_down, s5_down, d5_down, s7_down;
 
-    // lut3_up: computes S3_up (INIT 8'h5C matches Fig. 2 verbatim)
-    (* DONT_TOUCH = "TRUE" *)
-    LUT3 #(
-        .INIT(8'h5C)
-    ) lut3_up_inst (
-        .O(s3_up),
-        .I0(conf[0]),
-        .I1(conf[1]),
-        .I2(conf[2])
-    );
+    // en is re-timed by one flip-flop per branch, placed in that branch's own
+    // CCx0 slice (constrs/c4tero_floorplan.tcl). Both branches therefore get
+    // their start event from mirrored FF -> LUT paths instead of one shared net
+    // whose two loads sit at different distances (measured skew ~190 ps).
+    (* DONT_TOUCH = "TRUE" *) FDRE #(.INIT(1'b0)) en_ff_up_inst   (.Q(en_q_up),   .C(clk), .CE(1'b1), .R(1'b0), .D(en));
+    (* DONT_TOUCH = "TRUE" *) FDRE #(.INIT(1'b0)) en_ff_down_inst (.Q(en_q_down), .C(clk), .CE(1'b1), .R(1'b0), .D(en));
 
-    // lut5_up: computes S5_up (O6) and D5_up (O5)
-    (* DONT_TOUCH = "TRUE" *)
-    LUT6_2 #(
-        .INIT(64'h6363636353AC53AC)
-    ) lut5_up_inst (
-        .O6(s5_up),
-        .O5(d5_up),
-        .I0(conf[0]),
-        .I1(conf[1]),
-        .I2(conf[2]),
-        .I3(o_up1[0]),
-        .I4(1'b0),
-        .I5(1'b1)
-    );
+    // "pass" LUTs of Fig. 2: carry S inputs can only be driven by the LUT in the
+    // same slice position, so en reaches S0 through an A6LUT buffer in both
+    // branches. Instantiating them keeps the two branches identical.
+    (* DONT_TOUCH = "TRUE" *) LUT1 #(.INIT(2'b10)) lut0_up_inst   (.O(en_up),   .I0(en_q_up));
+    (* DONT_TOUCH = "TRUE" *) LUT1 #(.INIT(2'b10)) lut0_down_inst (.O(en_down), .I0(en_q_down));
 
-    // lut7_up: computes S7_up
-    (* DONT_TOUCH = "TRUE" *)
-    LUT3 #(
-        .INIT(8'h93)
-    ) lut7_up_inst (
-        .O(s7_up),
-        .I0(conf[0]),
-        .I1(conf[1]),
-        .I2(conf[2])
-    );
+    //------------------------------- UP branch -------------------------------
+    // Each odd-position LUT of Fig. 2 is one LUT6 site used as LUT6_2 (A6 = 1):
+    //   *_s (B6LUT, O6) = S selector, *_d (B5LUT, O5) = D (O0 pass or not).
+    // They are written as two LUT5 primitives (upper / lower 32 bits of the
+    // LUT6_2 INIT) so the floorplan can pin each half to its BEL.
+    // Inputs: I0..I2 = Conf, I3 = O0 of the same CARRY4, I4 = 0.
+    (* DONT_TOUCH = "TRUE" *) LUT5 #(.INIT(32'h8C8C8C8C)) lut1_up_s (   // O6 half: S
+        .O(s1_up), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]), .I3(o_up0[0]), .I4(1'b0));
+    (* DONT_TOUCH = "TRUE" *) LUT5 #(.INIT(32'hAC53AC53)) lut1_up_d (   // O5 half: D
+        .O(d1_up), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]), .I3(o_up0[0]), .I4(1'b0));
+    (* DONT_TOUCH = "TRUE" *) LUT3 #(.INIT(8'h5C)) lut3_up_inst (
+        .O(s3_up), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]));
+    (* DONT_TOUCH = "TRUE" *) LUT5 #(.INIT(32'h63636363)) lut5_up_s (   // O6 half: S
+        .O(s5_up), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]), .I3(o_up1[0]), .I4(1'b0));
+    (* DONT_TOUCH = "TRUE" *) LUT5 #(.INIT(32'h53AC53AC)) lut5_up_d (   // O5 half: D
+        .O(d5_up), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]), .I3(o_up1[0]), .I4(1'b0));
+    (* DONT_TOUCH = "TRUE" *) LUT3 #(.INIT(8'h93)) lut7_up_inst (
+        .O(s7_up), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]));
 
-    // Wiring inputs for CC_up0 and CC_up1
-    assign s_up0  = {s3_up, 1'b1, s1_up, en};
-    assign di_up0 = {o_up0[2], 1'b1, d1_up, 1'b1};
-
-    assign s_up1  = {s7_up, 1'b1, s5_up, 1'b1};
-    assign di_up1 = {o_up1[2], 1'b1, d5_up, 1'b1};
-
-    // First carry chain of up branch (CCup0)
-    (* DONT_TOUCH = "TRUE" *)
-    CARRY4 CC_up0_inst (
-        .CO(co_up0),
-        .O(o_up0),
-        .CI(1'b0),
-        .CYINIT(loop_L2), // Fed by loop L2 from down branch
-        .DI(di_up0),
-        .S(s_up0)
-    );
-
-    // Second carry chain of up branch (CCup1)
-    (* DONT_TOUCH = "TRUE" *)
-    CARRY4 CC_up1_inst (
-        .CO(co_up1),
-        .O(o_up1),
-        .CI(co_up0[3]),   // Dedicated carry cascade from CCup0
-        .CYINIT(1'b0),
-        .DI(di_up1),
-        .S(s_up1)
-    );
-
-    // Loop L1 output from Up branch (MX7 output)
+    // S = {S3, 1, S1, en}, DI = {O2, 1, D1, 1}   (MX2 permanently propagates)
+    (* DONT_TOUCH = "TRUE" *) CARRY4 CC_up0_inst (
+        .CO(co_up0), .O(o_up0), .CI(1'b0), .CYINIT(loop_L2),
+        .DI({o_up0[2], 1'b1, d1_up, 1'b1}), .S({s3_up, 1'b1, s1_up, en_up}));
+    // S = {S7, 1, S5, 1}, DI = {O6, 1, D5, 1}    (MX4, MX6 permanently propagate)
+    (* DONT_TOUCH = "TRUE" *) CARRY4 CC_up1_inst (
+        .CO(co_up1), .O(o_up1), .CI(co_up0[3]), .CYINIT(1'b0),
+        .DI({o_up1[2], 1'b1, d5_up, 1'b1}), .S({s7_up, 1'b1, s5_up, 1'b1}));
     assign loop_L1 = co_up1[3];
 
-    //-------------------------------------------------------------------------
-    // DOWN BRANCH: Soft-Configuration LUTs (Corrected Table II & Fig. 2)
-    //-------------------------------------------------------------------------
-    // lut1_down: computes S1_down (O6) and D1_down (O5)
-    (* DONT_TOUCH = "TRUE" *)
-    LUT6_2 #(
-        .INIT(64'h8A8A8A8AAA55AA55)
-    ) lut1_down_inst (
-        .O6(s1_down),
-        .O5(d1_down),
-        .I0(conf[0]),
-        .I1(conf[1]),
-        .I2(conf[2]),
-        .I3(o_down0[0]),
-        .I4(1'b0),
-        .I5(1'b1)
-    );
+    //------------------------------ DOWN branch ------------------------------
+    (* DONT_TOUCH = "TRUE" *) LUT5 #(.INIT(32'h8A8A8A8A)) lut1_down_s (   // O6 half: S
+        .O(s1_down), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]), .I3(o_down0[0]), .I4(1'b0));
+    (* DONT_TOUCH = "TRUE" *) LUT5 #(.INIT(32'hAA55AA55)) lut1_down_d (   // O5 half: D
+        .O(d1_down), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]), .I3(o_down0[0]), .I4(1'b0));
+    (* DONT_TOUCH = "TRUE" *) LUT3 #(.INIT(8'h5A)) lut3_down_inst (
+        .O(s3_down), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]));
+    (* DONT_TOUCH = "TRUE" *) LUT5 #(.INIT(32'h65656565)) lut5_down_s (   // O6 half: S
+        .O(s5_down), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]), .I3(o_down1[0]), .I4(1'b0));
+    (* DONT_TOUCH = "TRUE" *) LUT5 #(.INIT(32'h55AA55AA)) lut5_down_d (   // O5 half: D
+        .O(d5_down), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]), .I3(o_down1[0]), .I4(1'b0));
+    (* DONT_TOUCH = "TRUE" *) LUT3 #(.INIT(8'h95)) lut7_down_inst (
+        .O(s7_down), .I0(conf[0]), .I1(conf[1]), .I2(conf[2]));
 
-    // lut3_down: computes S3_down
-    (* DONT_TOUCH = "TRUE" *)
-    LUT3 #(
-        .INIT(8'h5A)
-    ) lut3_down_inst (
-        .O(s3_down),
-        .I0(conf[0]),
-        .I1(conf[1]),
-        .I2(conf[2])
-    );
-
-    // lut5_down: computes S5_down (O6) and D5_down (O5)
-    (* DONT_TOUCH = "TRUE" *)
-    LUT6_2 #(
-        .INIT(64'h6565656555AA55AA)
-    ) lut5_down_inst (
-        .O6(s5_down),
-        .O5(d5_down),
-        .I0(conf[0]),
-        .I1(conf[1]),
-        .I2(conf[2]),
-        .I3(o_down1[0]),
-        .I4(1'b0),
-        .I5(1'b1)
-    );
-
-    // lut7_down: computes S7_down
-    (* DONT_TOUCH = "TRUE" *)
-    LUT3 #(
-        .INIT(8'h95)
-    ) lut7_down_inst (
-        .O(s7_down),
-        .I0(conf[0]),
-        .I1(conf[1]),
-        .I2(conf[2])
-    );
-
-    // Wiring inputs for CC_down0 and CC_down1
-    assign s_down0  = {s3_down, 1'b1, s1_down, en};
-    assign di_down0 = {o_down0[2], 1'b1, d1_down, 1'b1};
-
-    assign s_down1  = {s7_down, 1'b1, s5_down, 1'b1};
-    assign di_down1 = {o_down1[2], 1'b1, d5_down, 1'b1};
-
-    // First carry chain of down branch (CCdown0)
-    (* DONT_TOUCH = "TRUE" *)
-    CARRY4 CC_down0_inst (
-        .CO(co_down0),
-        .O(o_down0),
-        .CI(1'b0),
-        .CYINIT(loop_L1), // Fed by loop L1 from up branch
-        .DI(di_down0),
-        .S(s_down0)
-    );
-
-    // Second carry chain of down branch (CCdown1)
-    (* DONT_TOUCH = "TRUE" *)
-    CARRY4 CC_down1_inst (
-        .CO(co_down1),
-        .O(o_down1),
-        .CI(co_down0[3]), // Dedicated carry cascade from CCdown0
-        .CYINIT(1'b0),
-        .DI(di_down1),
-        .S(s_down1)
-    );
-
-    // Loop L2 output from Down branch (MX7 output)
+    (* DONT_TOUCH = "TRUE" *) CARRY4 CC_down0_inst (
+        .CO(co_down0), .O(o_down0), .CI(1'b0), .CYINIT(loop_L1),
+        .DI({o_down0[2], 1'b1, d1_down, 1'b1}), .S({s3_down, 1'b1, s1_down, en_down}));
+    (* DONT_TOUCH = "TRUE" *) CARRY4 CC_down1_inst (
+        .CO(co_down1), .O(o_down1), .CI(co_down0[3]), .CYINIT(1'b0),
+        .DI({o_down1[2], 1'b1, d5_down, 1'b1}), .S({s7_down, 1'b1, s5_down, 1'b1}));
     assign loop_L2 = co_down1[3];
 
-    // Readout isolated output from last XOR of CCdown1 (O[3])
-    // Section III-A: "The PUF response is retrieved using the last XOR gate of
-    // the CCdown1 block... thus the capacitive load due to readout circuit
-    // does not interfere with the TERO loops."
+    // Readout: last XOR gate of CCdown1 (O[3]); never part of the loop (Sec. III-A)
     assign puf_resp = o_down1[3];
-    assign tero_clk = loop_L1;
 
 `else
     //=========================================================================
-    // SIMULATION MODEL: Realistic TERO Transient Oscillation & Collapse Model
-    // Reference: IEEE TCSI 2025 Section II & III
+    // BEHAVIOURAL MODEL (simulation only, define C4TERO_BEHAV_SIM)
+    // Implements the stochastic model of Sec. III-A, eqs. (1)-(4):
+    //   dT = static mismatch(cell, conf) + tempco(cell, conf) * (T - 25 C) + noise
+    //   response = (1 + sign(dT)) / 2, settled after a time-to-collapse that
+    //   grows as |dT| shrinks; reading before collapse returns a random bit.
+    // Mismatch values are drawn per cell and per configuration from CHIP_SEED,
+    // so different seeds behave like different chips. These are model numbers,
+    // not measurements.
     //=========================================================================
-    reg r_osc = 1'b0;
-    reg r_resp = 1'b0;
-    integer osc_count = 0;
+    real    mm   [0:7];
+    real    tc   [0:7];
+    integer seed, nseed, k;
+    real    dt, tcol, temp_c;
+    reg     r = 1'b0;
+    reg     fin;
 
-    always @(posedge en or negedge en) begin
-        if (!en) begin
-            r_osc     <= 1'b0;
-            r_resp    <= 1'b0;
-            osc_count <= 0;
+    initial begin
+        // hash chip and cell into the seed and discard the first draws:
+        // nearby seeds give correlated first outputs in the Verilog generator
+        seed  = (CHIP_SEED * 32'h9E3779B1) ^ (CELL_ID * 32'h85EBCA77) ^ 32'h27D4EB2F;
+        for (k = 0; k < 32; k = k + 1) nseed = $random(seed);
+        for (k = 0; k < 8; k = k + 1) begin
+            mm[k] = $dist_normal(seed, 0, MISMATCH_FS) / 1000.0;   // ps
+            tc[k] = $dist_normal(seed, 0, TEMPCO_FS)   / 1000.0;   // ps per degC
         end
+        nseed = seed ^ 32'h5A5A1234;
     end
 
-    always begin
-        if (en) begin
-            // Oscillate for a transient burst (e.g. 24 to 48 half-cycles)
-            if (osc_count < (24 + conf * 4)) begin
-                #(SIM_DELAY_UP) r_osc = ~r_osc;
-                osc_count = osc_count + 1;
-            end else begin
-                // Transient oscillations collapse into stable state
-                r_osc = 1'b0;
-                r_resp = ((conf == 3'b000 || conf == 3'b011 || conf == 3'b101 || conf == 3'b110) ? 1'b1 : 1'b0);
-                @(negedge en);
-            end
-        end else begin
-            r_osc = 1'b0;
-            @(posedge en);
-        end
+    always @(posedge en) begin : evaluate
+`ifdef C4TERO_TEMP_SRC
+        temp_c = `C4TERO_TEMP_SRC;
+`else
+        temp_c = 25.0;
+`endif
+        dt   = mm[conf] + tc[conf] * (temp_c - 25.0) + $dist_normal(nseed, 0, NOISE_FS) / 1000.0;
+        fin  = (dt > 0.0);
+        tcol = (dt > 0.0) ? (TCOL_K / dt) : ((dt < 0.0) ? (TCOL_K / -dt) : 1.0e12);
+        if (tcol > 1.0e12) tcol = 1.0e12;
+        r    = $random(nseed);          // still oscillating: readout is noise
+        fork : waitcol
+            begin #(tcol);     disable waitcol; end
+            begin @(negedge en); disable waitcol; end
+        join
+        if (en) r = fin;                // collapsed to the stable state
     end
 
-    assign loop_L1  = r_osc;
-    assign loop_L2  = ~r_osc;
-    assign puf_resp = r_resp;
-    assign tero_clk = r_osc;
-
+    assign puf_resp = r;
 `endif
 
 endmodule

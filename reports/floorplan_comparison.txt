@@ -1,0 +1,6 @@
+C4TERO floorplan variants (same netlist, paper routing order)
+mirror_far: cells: 64   mean branch skew: 539.2 ps   max branch skew: 544 ps   max en skew: 270 ps
+mirror_near: cells: 64   mean branch skew: 28.8 ps   max branch skew: 36 ps   max en skew: 35 ps
+same_clb: cells: 64   mean branch skew: 530.3 ps   max branch skew: 829 ps   max en skew: 305 ps
+C4TERO floorplan variants (same netlist, paper routing order)
+mirror_lm: cells: 64   mean branch skew: 46.1 ps   max branch skew: 50 ps   max en skew: 49 ps

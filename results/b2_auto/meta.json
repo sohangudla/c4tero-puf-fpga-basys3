@@ -1,0 +1,13 @@
+{
+  "board": "b2_auto",
+  "port": "COM6",
+  "n": 500,
+  "environment": [
+    {
+      "step": "native",
+      "time": "2026-11-27 17:35:01",
+      "temp_c": 31.13,
+      "vccint_v": 1.0005
+    }
+  ]
+}

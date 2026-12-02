@@ -6,8 +6,14 @@
 //   Offset 0x00 (R/W): [6:0] Address {bit_select, challenge[5:0]}
 //   Offset 0x04 (R/W): [0]   Enable (en) pulse
 //   Offset 0x08 (RO):  [0]   PUF Response bit (raw)
-//   Offset 0x0C (WO):  [9:0] Config RAM Write {addr[6:0], conf[2:0]}
-//   Offset 0x10 (RO):  [0]   TMV11 Voted bit
+//   Offset 0x0C (WO):  [10:0] Conf memory write {addr[6:0], f, conf[2:0]}
+//   Offset 0x10 (RO):  [1] TMV11 done, [0] TMV11 voted bit
+//   Offset 0x14 (WO):  any write starts a new TMV11 vote; each following
+//                      en 1 -> 0 transition (one evaluation) adds one sample
+// Software must keep en high for the waiting time (6 ms / 0.1 ms) before
+// reading 0x08 or clearing en. The response is synchronised (2 FFs).
+// Not part of the Basys-3 UART build (scripts/build.tcl); used only by the
+// optional MicroBlaze block design.
 //=============================================================================
 
 `timescale 1ns / 1ps
@@ -74,11 +80,14 @@ module c4tero_puf_axi #(
     reg       reg_en;          // Offset 0x04: en
     reg       reg_conf_we;     // Strobe for RAM write
     reg [6:0] reg_conf_addr;
-    reg [2:0] reg_conf_wdata;
+    reg [3:0] reg_conf_wdata;
+    reg       reg_tmv_start;
+    reg       en_d;
+    (* ASYNC_REG = "TRUE" *) reg resp_meta, resp_sync;
+    wire      tmv_done;
 
     wire puf_resp_bit;
     wire tmv_voted_bit;
-    wire active_clk;
 
     // Write Channel Logic
     always @(posedge S_AXI_ACLK) begin
@@ -91,9 +100,11 @@ module c4tero_puf_axi #(
             reg_en         <= 1'b0;
             reg_conf_we    <= 1'b0;
             reg_conf_addr  <= 7'd0;
-            reg_conf_wdata <= 3'd0;
+            reg_conf_wdata <= 4'd0;
+            reg_tmv_start  <= 1'b0;
         end else begin
-            reg_conf_we <= 1'b0; // Auto-clear strobe
+            reg_conf_we   <= 1'b0; // Auto-clear strobes
+            reg_tmv_start <= 1'b0;
 
             if (!axi_awready && S_AXI_AWVALID && S_AXI_WVALID) begin
                 axi_awready <= 1'b1;
@@ -104,9 +115,10 @@ module c4tero_puf_axi #(
                     3'b001: reg_en   <= S_AXI_WDATA[0];    // 0x04
                     3'b011: begin                          // 0x0C: RAM Write
                         reg_conf_we    <= 1'b1;
-                        reg_conf_addr  <= S_AXI_WDATA[9:3];
-                        reg_conf_wdata <= S_AXI_WDATA[2:0];
+                        reg_conf_addr  <= S_AXI_WDATA[10:4];
+                        reg_conf_wdata <= S_AXI_WDATA[3:0];
                     end
+                    3'b101: reg_tmv_start <= 1'b1;         // 0x14: new TMV11 vote
                 endcase
             end else begin
                 axi_awready <= 1'b0;
@@ -142,8 +154,8 @@ module c4tero_puf_axi #(
                 case (S_AXI_ARADDR[4:2])
                     3'b000: axi_rdata <= {25'd0, reg_addr};
                     3'b001: axi_rdata <= {31'd0, reg_en};
-                    3'b010: axi_rdata <= {31'd0, puf_resp_bit};  // 0x08
-                    3'b100: axi_rdata <= {31'd0, tmv_voted_bit}; // 0x10
+                    3'b010: axi_rdata <= {31'd0, resp_sync};               // 0x08
+                    3'b100: axi_rdata <= {30'd0, tmv_done, tmv_voted_bit}; // 0x10
                     default: axi_rdata <= 32'd0;
                 endcase
             end else if (S_AXI_RREADY && axi_rvalid) begin
@@ -152,32 +164,36 @@ module c4tero_puf_axi #(
         end
     end
 
-    // Instantiate C4TERO Array
+    // response synchroniser and en edge detector (one TMV sample per evaluation)
+    always @(posedge S_AXI_ACLK) begin
+        resp_meta <= puf_resp_bit;
+        resp_sync <= resp_meta;
+        en_d      <= reg_en;
+    end
+
     c4tero_array u_array (
         .clk(S_AXI_ACLK),
-        .rst(!S_AXI_ARESETN),
         .en(reg_en),
         .challenge(reg_addr[5:0]),
         .bit_select(reg_addr[6]),
         .puf_resp(puf_resp_bit),
-        .active_tero_clk(active_clk),
         .conf_we(reg_conf_we),
-        .conf_addr(reg_conf_addr),
+        .conf_waddr(reg_conf_addr),
         .conf_wdata(reg_conf_wdata),
         .conf_rdata(),
         .conf_override(1'b0),
-        .conf_manual(3'd0)
+        .conf_manual(3'd0),
+        .eff_conf()
     );
 
-    // Instantiate TMV11 Module
     tmv11 u_tmv (
         .clk(S_AXI_ACLK),
         .rst(!S_AXI_ARESETN),
-        .start(!reg_en),
-        .sample_valid(reg_en),
-        .sample_bit(puf_resp_bit),
+        .start(reg_tmv_start),
+        .sample_valid(en_d & ~reg_en),       // en 1 -> 0: end of one evaluation
+        .sample_bit(resp_sync),
         .voted_bit(tmv_voted_bit),
-        .done()
+        .done(tmv_done)
     );
 
 endmodule

@@ -1,0 +1,33 @@
+{
+  "board": "b2",
+  "port": "COM6",
+  "n": 500,
+  "environment": [
+    {
+      "step": "native",
+      "time": "2026-11-27 16:07:10",
+      "temp_c": 32.11,
+      "vccint_v": 0.9983
+    },
+    {
+      "step": "campaign start",
+      "time": "2026-11-27 16:08:28",
+      "temp_c": 31.5,
+      "vccint_v": 1.0005
+    },
+    {
+      "step": "campaign end",
+      "time": "2026-11-27 16:34:41",
+      "temp_c": 32.61,
+      "vccint_v": 0.9976
+    },
+    {
+      "step": "calibrated",
+      "time": "2026-11-27 16:34:43",
+      "temp_c": 32.36,
+      "vccint_v": 0.9983
+    }
+  ],
+  "stable_oc1": 64,
+  "stable_oc2": 64
+}

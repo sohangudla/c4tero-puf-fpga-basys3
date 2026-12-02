@@ -1,0 +1,13 @@
+> python sw\campaign.py --port COM6 --board b2
+>> 1/4 native configuration
+   [native] die 32.1 degC, VCCINT 0.998 V
+>> 2/4 alpha campaign: 64 cells x 8 Conf x 2 waits x 500 evaluations
+   [campaign start] die 31.5 degC, VCCINT 1.000 V
+   cell 1/64 done ... cell 64/64 done, 26.2 min elapsed (no retries)
+   [campaign end] die 32.6 degC, VCCINT 0.998 V
+>> 3/4 calibration (Fig. 6)
+   stable OC(i): 64/64, stable OC(i+64): 64/64
+>> 4/4 calibrated keys
+   [calibrated] die 32.4 degC, VCCINT 0.998 V
+>> saved to results\b2/
+(b1 and b3 campaigns ended the same way: stable OC 64/64 + 64/64)

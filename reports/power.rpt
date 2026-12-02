@@ -1,7 +1,7 @@
 Copyright 1986-2018 Xilinx, Inc. All Rights Reserved.
 ----------------------------------------------------------------------------------------
 | Tool Version     : Vivado v.2018.2 (win64) Build 2258646 Thu Jun 14 20:03:12 MDT 2018
-| Date             : Sat Oct 10 10:49:39 2026
+| Date             : Fri Oct 30 21:54:12 2026
 | Host             : DESKTOP-2FOHBE2 running 64-bit major release  (build 9200)
 | Command          : report_power -file reports/power.rpt
 | Design           : c4tero_puf_top
@@ -30,14 +30,14 @@ Table of Contents
 ----------
 
 +--------------------------+--------------+
-| Total On-Chip Power (W)  | 0.105        |
+| Total On-Chip Power (W)  | 0.119        |
 | Design Power Budget (W)  | Unspecified* |
 | Power Budget Margin (W)  | NA           |
-| Dynamic (W)              | 0.033        |
+| Dynamic (W)              | 0.047        |
 | Device Static (W)        | 0.072        |
 | Effective TJA (C/W)      | 5.0          |
-| Max Ambient (C)          | 84.5         |
-| Junction Temperature (C) | 25.5         |
+| Max Ambient (C)          | 84.4         |
+| Junction Temperature (C) | 25.6         |
 | Confidence Level         | Low          |
 | Setting File             | ---          |
 | Simulation Activity File | ---          |
@@ -52,18 +52,20 @@ Table of Contents
 +--------------------------+-----------+----------+-----------+-----------------+
 | On-Chip                  | Power (W) | Used     | Available | Utilization (%) |
 +--------------------------+-----------+----------+-----------+-----------------+
-| Clocks                   |     0.002 |        3 |       --- |             --- |
-| Slice Logic              |     0.006 |     1861 |       --- |             --- |
-|   LUT as Logic           |     0.005 |      871 |     20800 |            4.19 |
-|   CARRY4                 |     0.001 |      281 |      8150 |            3.45 |
-|   Register               |    <0.001 |      231 |     41600 |            0.56 |
-|   F7/F8 Muxes            |    <0.001 |       32 |     32600 |            0.10 |
-|   LUT as Distributed RAM |    <0.001 |       12 |      9600 |            0.13 |
-|   Others                 |     0.000 |      139 |       --- |             --- |
-| Signals                  |     0.008 |     1355 |       --- |             --- |
-| I/O                      |     0.018 |       43 |       106 |           40.57 |
+| Clocks                   |     0.009 |        3 |       --- |             --- |
+| Slice Logic              |     0.009 |     4151 |       --- |             --- |
+|   LUT as Logic           |     0.007 |     1973 |     20800 |            9.49 |
+|   CARRY4                 |     0.001 |      346 |      8150 |            4.25 |
+|   Register               |    <0.001 |     1153 |     41600 |            2.77 |
+|   F7/F8 Muxes            |    <0.001 |       62 |     32600 |            0.19 |
+|   LUT as Distributed RAM |    <0.001 |        8 |      9600 |            0.08 |
+|   Others                 |     0.000 |      155 |       --- |             --- |
+| Signals                  |     0.010 |     2974 |       --- |             --- |
+| DSPs                     |     0.001 |        1 |        90 |            1.11 |
+| I/O                      |     0.016 |       48 |       106 |           45.28 |
+| XADC                     |     0.002 |        1 |       --- |             --- |
 | Static Power             |     0.072 |          |           |                 |
-| Total                    |     0.105 |          |           |                 |
+| Total                    |     0.119 |          |           |                 |
 +--------------------------+-----------+----------+-----------+-----------------+
 
 
@@ -73,7 +75,7 @@ Table of Contents
 +-----------+-------------+-----------+-------------+------------+
 | Source    | Voltage (V) | Total (A) | Dynamic (A) | Static (A) |
 +-----------+-------------+-----------+-------------+------------+
-| Vccint    |       1.000 |     0.025 |       0.016 |      0.010 |
+| Vccint    |       1.000 |     0.039 |       0.030 |      0.010 |
 | Vccaux    |       1.800 |     0.013 |       0.001 |      0.013 |
 | Vcco33    |       3.300 |     0.006 |       0.005 |      0.001 |
 | Vcco25    |       2.500 |     0.000 |       0.000 |      0.000 |
@@ -85,7 +87,7 @@ Table of Contents
 | Vccbram   |       1.000 |     0.000 |       0.000 |      0.000 |
 | MGTAVcc   |       1.000 |     0.000 |       0.000 |      0.000 |
 | MGTAVtt   |       1.200 |     0.000 |       0.000 |      0.000 |
-| Vccadc    |       1.800 |     0.020 |       0.000 |      0.020 |
+| Vccadc    |       1.800 |     0.021 |       0.001 |      0.020 |
 +-----------+-------------+-----------+-------------+------------+
 
 
@@ -139,339 +141,91 @@ Table of Contents
 3.1 By Hierarchy
 ----------------
 
-+----------------------------+-----------+
-| Name                       | Power (W) |
-+----------------------------+-----------+
-| c4tero_puf_top             |     0.033 |
-|   u_array                  |     0.012 |
-|     conf_ram_reg_0_127_0_0 |    <0.001 |
-|     conf_ram_reg_0_127_1_1 |    <0.001 |
-|     conf_ram_reg_0_127_2_2 |    <0.001 |
-|     gen_cells[0].u_cell    |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[10].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[11].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[12].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[13].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[14].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[15].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[16].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[17].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[18].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[19].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[1].u_cell    |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[20].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[21].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[22].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[23].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[24].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[25].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[26].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[27].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[28].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[29].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[2].u_cell    |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[30].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[31].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[32].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[33].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[34].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[35].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[36].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[37].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[38].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[39].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[3].u_cell    |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[40].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[41].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[42].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[43].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[44].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[45].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[46].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[47].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[48].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[49].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[4].u_cell    |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[50].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[51].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[52].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[53].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[54].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[55].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[56].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[57].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[58].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[59].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[5].u_cell    |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[60].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[61].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[62].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[63].u_cell   |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[6].u_cell    |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[7].u_cell    |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[8].u_cell    |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|     gen_cells[9].u_cell    |    <0.001 |
-|       lut1_down_inst       |    <0.001 |
-|       lut1_up_inst         |    <0.001 |
-|       lut5_down_inst       |    <0.001 |
-|       lut5_up_inst         |    <0.001 |
-|   u_controller             |     0.001 |
-|   u_display                |    <0.001 |
-|   u_tmv11                  |    <0.001 |
-|   u_uart_rx                |    <0.001 |
-|   u_uart_tx                |    <0.001 |
-+----------------------------+-----------+
++------------------------------+-----------+
+| Name                         | Power (W) |
++------------------------------+-----------+
+| c4tero_puf_top               |     0.047 |
+|   u_array                    |     0.012 |
+|     gen_cells[0].u_cell      |    <0.001 |
+|     gen_cells[10].u_cell     |    <0.001 |
+|     gen_cells[11].u_cell     |    <0.001 |
+|     gen_cells[12].u_cell     |    <0.001 |
+|     gen_cells[13].u_cell     |    <0.001 |
+|     gen_cells[14].u_cell     |    <0.001 |
+|     gen_cells[15].u_cell     |    <0.001 |
+|     gen_cells[16].u_cell     |    <0.001 |
+|     gen_cells[17].u_cell     |    <0.001 |
+|     gen_cells[18].u_cell     |    <0.001 |
+|     gen_cells[19].u_cell     |    <0.001 |
+|     gen_cells[1].u_cell      |    <0.001 |
+|     gen_cells[20].u_cell     |    <0.001 |
+|     gen_cells[21].u_cell     |    <0.001 |
+|     gen_cells[22].u_cell     |    <0.001 |
+|     gen_cells[23].u_cell     |    <0.001 |
+|     gen_cells[24].u_cell     |    <0.001 |
+|     gen_cells[25].u_cell     |    <0.001 |
+|     gen_cells[26].u_cell     |    <0.001 |
+|     gen_cells[27].u_cell     |    <0.001 |
+|     gen_cells[28].u_cell     |    <0.001 |
+|     gen_cells[29].u_cell     |    <0.001 |
+|     gen_cells[2].u_cell      |    <0.001 |
+|     gen_cells[30].u_cell     |    <0.001 |
+|     gen_cells[31].u_cell     |    <0.001 |
+|     gen_cells[32].u_cell     |    <0.001 |
+|     gen_cells[33].u_cell     |    <0.001 |
+|     gen_cells[34].u_cell     |    <0.001 |
+|     gen_cells[35].u_cell     |    <0.001 |
+|     gen_cells[36].u_cell     |    <0.001 |
+|     gen_cells[37].u_cell     |    <0.001 |
+|     gen_cells[38].u_cell     |    <0.001 |
+|     gen_cells[39].u_cell     |    <0.001 |
+|     gen_cells[3].u_cell      |    <0.001 |
+|     gen_cells[40].u_cell     |    <0.001 |
+|     gen_cells[41].u_cell     |    <0.001 |
+|     gen_cells[42].u_cell     |    <0.001 |
+|     gen_cells[43].u_cell     |    <0.001 |
+|     gen_cells[44].u_cell     |    <0.001 |
+|     gen_cells[45].u_cell     |    <0.001 |
+|     gen_cells[46].u_cell     |    <0.001 |
+|     gen_cells[47].u_cell     |    <0.001 |
+|     gen_cells[48].u_cell     |    <0.001 |
+|     gen_cells[49].u_cell     |    <0.001 |
+|     gen_cells[4].u_cell      |    <0.001 |
+|     gen_cells[50].u_cell     |    <0.001 |
+|     gen_cells[51].u_cell     |    <0.001 |
+|     gen_cells[52].u_cell     |    <0.001 |
+|     gen_cells[53].u_cell     |    <0.001 |
+|     gen_cells[54].u_cell     |    <0.001 |
+|     gen_cells[55].u_cell     |    <0.001 |
+|     gen_cells[56].u_cell     |    <0.001 |
+|     gen_cells[57].u_cell     |    <0.001 |
+|     gen_cells[58].u_cell     |    <0.001 |
+|     gen_cells[59].u_cell     |    <0.001 |
+|     gen_cells[5].u_cell      |    <0.001 |
+|     gen_cells[60].u_cell     |    <0.001 |
+|     gen_cells[61].u_cell     |    <0.001 |
+|     gen_cells[62].u_cell     |    <0.001 |
+|     gen_cells[63].u_cell     |    <0.001 |
+|     gen_cells[6].u_cell      |    <0.001 |
+|     gen_cells[7].u_cell      |    <0.001 |
+|     gen_cells[8].u_cell      |    <0.001 |
+|     gen_cells[9].u_cell      |    <0.001 |
+|     gen_conf_ram[0].conf_ram |    <0.001 |
+|     gen_conf_ram[1].conf_ram |    <0.001 |
+|     gen_conf_ram[2].conf_ram |    <0.001 |
+|     gen_conf_ram[3].conf_ram |    <0.001 |
+|   u_ctrl                     |     0.004 |
+|   u_db_d                     |    <0.001 |
+|   u_db_l                     |    <0.001 |
+|   u_db_r                     |    <0.001 |
+|   u_db_u                     |    <0.001 |
+|   u_display                  |    <0.001 |
+|   u_engine                   |     0.006 |
+|   u_meas                     |     0.002 |
+|   u_tmv11                    |    <0.001 |
+|   u_uart_rx                  |    <0.001 |
+|   u_uart_tx                  |    <0.001 |
+|   u_xadc                     |     0.003 |
++------------------------------+-----------+
 
 

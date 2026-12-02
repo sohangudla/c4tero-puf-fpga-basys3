@@ -103,35 +103,41 @@ set_property IOSTANDARD LVCMOS33 [get_ports {an[2]}]
 set_property PACKAGE_PIN W4 [get_ports {an[3]}]
 set_property IOSTANDARD LVCMOS33 [get_ports {an[3]}]
 
-## Buttons (btnC: Center/Reset, btnU: Up/Manual Trigger)
+## Buttons: btnC reset, btnU toggle test, btnL enrollment, btnR recalibrate, btnD auto mode
 set_property PACKAGE_PIN U18 [get_ports btnC]
-set_property IOSTANDARD LVCMOS33 [get_ports btnC]
 set_property PACKAGE_PIN T18 [get_ports btnU]
-set_property IOSTANDARD LVCMOS33 [get_ports btnU]
+set_property PACKAGE_PIN W19 [get_ports btnL]
+set_property PACKAGE_PIN T17 [get_ports btnR]
+set_property PACKAGE_PIN U17 [get_ports btnD]
+set_property IOSTANDARD LVCMOS33 [get_ports {btnC btnU btnL btnR btnD}]
 
-## USB-UART Bridge
+## USB-UART bridge
 set_property PACKAGE_PIN B18 [get_ports RsRx]
-set_property IOSTANDARD LVCMOS33 [get_ports RsRx]
 set_property PACKAGE_PIN A18 [get_ports RsTx]
-set_property IOSTANDARD LVCMOS33 [get_ports RsTx]
+set_property IOSTANDARD LVCMOS33 [get_ports {RsRx RsTx}]
+
+## Configuration bank voltage (Basys-3)
+set_property CFGBVS VCCO [current_design]
+set_property CONFIG_VOLTAGE 3.3 [current_design]
 
 ##=============================================================================
-## CRITICAL PUF & TERO CONSTRAINTS (Avoid DRC and Router Pitfalls)
+## Asynchronous inputs/outputs: buttons, switches and UART RX go through
+## synchronisers; LEDs, 7-segment and UART TX are slow outputs.
 ##=============================================================================
+set_false_path -from [get_ports {btnC btnU btnL btnR btnD sw[*] RsRx}]
+set_false_path -to   [get_ports {led[*] seg[*] an[*] RsTx}]
 
-## 1. Permit asynchronous combinatorial loops on feedback nets
-set_property ALLOW_COMBINATORIAL_LOOPS TRUE [get_nets -hierarchical *loop_L1*]
-set_property ALLOW_COMBINATORIAL_LOOPS TRUE [get_nets -hierarchical *loop_L2*]
+##=============================================================================
+## C4TERO PUF
+##=============================================================================
+## The response leaves a free-running TERO loop: it is asynchronous to clk and
+## enters a 2-FF synchroniser (u_meas/resp_meta_reg). Not a timing path.
+set_false_path -to [get_pins u_meas/resp_meta_reg/D]
 
-## 2. Downgrade DRC severity for combinatorial loops so bitstream can generate
+## The TERO loops are intentional combinational loops
+set_property ALLOW_COMBINATORIAL_LOOPS TRUE [get_nets -hierarchical -filter {NAME =~ *u_cell/loop_L1}]
+set_property ALLOW_COMBINATORIAL_LOOPS TRUE [get_nets -hierarchical -filter {NAME =~ *u_cell/loop_L2}]
 set_property SEVERITY {Warning} [get_drc_checks LUTLP-1]
 
-## 3. Prevent Vivado router from swapping LUT input pins
-set_property LOCK_PINS {I0:A1 I1:A2 I2:A3 I3:A4 I4:A5 I5:A6} [get_cells -hierarchical *lut1_*_inst*]
-set_property LOCK_PINS {I0:A1 I1:A2 I2:A3 I3:A4 I4:A5 I5:A6} [get_cells -hierarchical *lut5_*_inst*]
-set_property LOCK_PINS {I0:A1 I1:A2 I2:A3} [get_cells -hierarchical *lut3_*_inst*]
-set_property LOCK_PINS {I0:A1 I1:A2 I2:A3} [get_cells -hierarchical *lut7_*_inst*]
-
-## 4. Don't touch carry chains and LUT instances
-set_property DONT_TOUCH TRUE [get_cells -hierarchical *CC_*_inst*]
-set_property DONT_TOUCH TRUE [get_cells -hierarchical *lut*_*_inst*]
+## Placement (hard macro) and pin locking: constrs/c4tero_floorplan.tcl
+## Routing order:                            constrs/c4tero_route_order.tcl

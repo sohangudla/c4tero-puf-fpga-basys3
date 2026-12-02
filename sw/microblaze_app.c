@@ -1,6 +1,8 @@
 /******************************************************************************
 * File: microblaze_app.c
-* Description: Firmware for MicroBlaze Soft-Core Processor
+* Description: Firmware for the optional MicroBlaze test system (paper Fig. 7).
+*              NOT built or tested here (no Xilinx SDK installed); the Basys-3
+*              build uses the UART controller (rtl/puf_controller.v) instead.
 * Reference: "C4TERO PUF", IEEE TCSI 2025 (Section IV, Figure 7)
 ******************************************************************************/
 
@@ -15,8 +17,9 @@
 #define PUF_REG_ADDR        0x00  // [6:0] Address {bit_select, challenge[5:0]}
 #define PUF_REG_EN          0x04  // [0]   Enable pulse
 #define PUF_REG_RESP        0x08  // [0]   Raw response bit
-#define PUF_REG_RAM_WR      0x0C  // [9:0] Config RAM write {addr[6:0], conf[2:0]}
-#define PUF_REG_TMV         0x10  // [0]   TMV11 voted bit
+#define PUF_REG_RAM_WR      0x0C  // [10:0] Conf memory write {addr[6:0], f, conf[2:0]}
+#define PUF_REG_TMV         0x10  // [1] TMV11 done, [0] voted bit
+#define PUF_REG_TMV_START   0x14  // write: start a new TMV11 vote
 
 /**
  * Reads a single PUF response bit using MicroBlaze over AXI4-Lite.
@@ -53,7 +56,7 @@ u32 read_puf_bit(u8 cell_idx, u8 bit_idx, u32 wait_us) {
  * Programs the 128x3 distributed RAM configuration memory over AXI4-Lite.
  */
 void write_config_ram(u8 addr, u8 conf) {
-    u32 wr_data = ((addr & 0x7F) << 3) | (conf & 0x07);
+    u32 wr_data = ((addr & 0x7F) << 4) | (conf & 0x07);   /* f = 0 */
     Xil_Out32(PUF_BASEADDR + PUF_REG_RAM_WR, wr_data);
 }
 

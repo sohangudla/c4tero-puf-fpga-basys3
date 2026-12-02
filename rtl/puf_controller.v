@@ -1,8 +1,33 @@
 //=============================================================================
 // Module: puf_controller
-// Description: PUF Measurement Orchestrator, Timers, and Command Engine
-// Reference: "C4TERO PUF", IEEE TCSI 2025 & Implementation Plan (Steps 6, 10, 11)
-// Clock: 100 MHz (Basys-3 Onboard Oscillator)
+// Description: UART command decoder for the C4TERO PUF (protocol v2).
+//              All array access goes through puf_meas; the calibration engine
+//              owns the array while it is busy (see c4tero_puf_top).
+//
+// Protocol (115200 8N1). A = 7-bit entry address {bit_select, cell}.
+//   0x00-0x7F       single evaluation of entry cmd[6:0], raw bit (no f)  -> 1 byte
+//   0x80 A D        write Conf memory entry A <= D[3:0] = {f, Conf}       -> 0x55
+//   0x81 A          read Conf memory entry A                              -> {0000, f, Conf}
+//   0x90            100-evaluation toggle test (switch/last address)      -> count
+//   0x91 A B Nh Nl  N evaluations of cell A[5:0], Conf B[2:0],
+//                   wait A[6] (1 = 0.1 ms, 0 = 6 ms)                       -> ones (2 bytes, MSB first)
+//   0xA1 A          TMV11 key bit of entry A (majority of 11 at 6 ms) ^ f -> 1 byte
+//   0xB0            toggle single-read waiting time (6 ms / 0.1 ms)       -> new mode
+//   0xC0-0xC7       force Conf = cmd[2:0] for single reads                 -> 0xAA
+//   0xDF            stop forcing Conf                                     -> 0xAA
+//   0xE0            128-bit key, one evaluation per bit, f applied        -> 16 bytes
+//   0xE1            128-bit key, TMV11 per bit, f applied                 -> 16 bytes
+//   0xF0            XADC codes: temp, VCCINT, VCCAUX (2 bytes each)       -> 6 bytes
+//   0xF2            on-chip enrollment (Fig. 6), ~26 min at N = 500       -> 0x5A when done
+//   0xF3            key-consistent recalibration now                      -> unstable, fixed, failed
+//   0xF4 H L        temperature drift threshold (XADC codes)              -> 0x55
+//   0xF5 X          automatic recalibration on drift: X[0]                -> 0x55
+//   0xF6            status (8 bytes, see sw/uart_interface.py)
+//   0xF7 H L        VCCINT drift threshold (XADC codes)                   -> 0x55
+//   0xFF            ping                                                  -> 0xC4
+//   other           -> 0xEE
+// Key bit k (k = 0..127) is entry k: cell k mod 64, bit_select k / 64;
+// byte k/8, bit k mod 8 (LSB first).
 //=============================================================================
 
 `timescale 1ns / 1ps
@@ -10,277 +35,399 @@
 module puf_controller (
     input  wire        clk,
     input  wire        rst,
-
-    // UART Interface
+    // UART
     input  wire        rx_dv,
     input  wire [7:0]  rx_byte,
     output reg         tx_start,
     output reg  [7:0]  tx_byte,
-    input  wire        tx_done,
     input  wire        tx_active,
-
-    // C4TERO Array Control
-    output reg         puf_en,
-    output reg  [5:0]  challenge,
-    output reg         bit_select,
-    input  wire        puf_resp,
-    output reg         conf_override,
-    output reg  [2:0]  conf_manual,
-
-    // Configuration RAM write port
-    output reg         conf_we,
-    output reg  [6:0]  conf_addr,
-    output reg  [2:0]  conf_wdata,
-
-    // TMV11 Interface
+    // board controls (single-cycle pulses / levels)
+    input  wire        btn_toggle,
+    input  wire        btn_recal,
+    input  wire        btn_enroll,
+    input  wire        btn_auto,
+    input  wire        manual_en,       // switch: use manual address/Conf for the toggle test
+    input  wire [6:0]  manual_addr,
+    input  wire [2:0]  manual_conf,
+    // measurement unit / Conf memory
+    output reg         m_start,
+    output reg  [6:0]  m_addr,
+    output reg         m_use_ram,
+    output reg  [2:0]  m_conf,
+    output reg         m_short,
+    output reg  [15:0] m_n,
+    input  wire        m_busy,
+    input  wire        m_done,
+    input  wire [15:0] m_ones,
+    output reg  [6:0]  ram_addr,
+    output reg         ram_we,
+    output reg  [3:0]  ram_wdata,
+    input  wire [3:0]  ram_rdata,
+    // TMV11
     output reg         tmv_start,
-    output reg         tmv_sample_valid,
-    output reg         tmv_sample_bit,
-    input  wire        tmv_voted_bit,
+    input  wire        tmv_voted,
     input  wire        tmv_done,
-
-    // Status & 7-Segment live outputs
-    output reg  [7:0]  toggle_count_out, // 0..100 count for live display demo
-    output reg         busy
+    // calibration engine
+    output reg         eng_enroll,
+    output reg         eng_recal,
+    output reg         auto_en,
+    output reg  [11:0] thr_temp,
+    output reg  [11:0] thr_vccint,
+    output wire        host_idle,
+    input  wire        eng_busy,
+    input  wire        eng_done,
+    input  wire [7:0]  st_unstable,
+    input  wire [7:0]  st_fixed,
+    input  wire [7:0]  st_failed,
+    input  wire [7:0]  st_events,
+    input  wire [11:0] temp_ref,
+    input  wire        ref_valid,
+    input  wire        drift,
+    input  wire [11:0] temp_code,
+    input  wire [11:0] vccint_code,
+    input  wire [11:0] vccaux_code,
+    // status
+    output reg  [7:0]  toggle_count,
+    output reg         last_bit,
+    output reg         wait_short_mode,
+    output reg         override_en,
+    output reg  [2:0]  override_conf,
+    output wire        busy
 );
 
-    // Timer Constants @ 100 MHz
-    localparam COUNT_6MS   = 20'd600_000;  // 6.0 ms nominal waiting time
-    localparam COUNT_01MS  = 20'd10_000;   // 0.1 ms short waiting time
-    localparam COUNT_1US   = 20'd100;      // 1.0 us discharge time
+    localparam [4:0]
+        S_IDLE = 5'd0,  S_ARG  = 5'd1,  S_EXEC = 5'd2,
+        X_MEAS = 5'd3,  X_MEAS_W = 5'd4,
+        X_RD   = 5'd5,  X_RD2  = 5'd6,
+        X_TMV  = 5'd7,  X_TMV_W = 5'd8,
+        K_ADDR = 5'd9,  K_F    = 5'd10, K_W = 5'd11,
+        X_ENG_W = 5'd12,
+        S_SEND = 5'd13, S_SEND_W1 = 5'd14, S_SEND_W2 = 5'd15;
 
-    // FSM States
-    localparam S_IDLE            = 4'd0;
-    localparam S_DISCHARGE       = 4'd1;
-    localparam S_ASSERT_EN       = 4'd2;
-    localparam S_WAIT_SETTLE     = 4'd3;
-    localparam S_SAMPLE_BIT      = 4'd4;
-    localparam S_TX_RESULT       = 4'd5;
-    localparam S_TOGGLE_LOOP     = 4'd6;
-    localparam S_TMV_LOOP        = 4'd7;
-    localparam S_CONF_WRITE_ADDR = 4'd8;
-    localparam S_CONF_WRITE_DATA = 4'd9;
+    // what to do when a measurement finishes
+    localparam [1:0] R_BIT = 2'd0, R_COUNT8 = 2'd1, R_COUNT16 = 2'd2;
 
-    reg [3:0]  state;
-    reg [19:0] timer;
-    reg [19:0] active_wait_target;
-    reg        mode_short_wait;    // 0: 6ms, 1: 0.1ms
+    reg [4:0]  state;
+    reg [7:0]  cmd;
+    reg [7:0]  arg [0:3];
+    reg [2:0]  nargs, argi;
+    reg        silent;               // command came from a button: no UART reply
+    reg [1:0]  mres;
+    reg [6:0]  last_addr;
+    reg        key_tmv;
+    reg [6:0]  kidx;
+    reg        kf;
+    reg [7:0]  buf_ [0:15];
+    reg [4:0]  tx_len, tx_idx;
+    integer    q;
 
-    reg [8:0]  loop_counter;       // For 100x toggle test or 500x sweep
-    reg [8:0]  loop_target;
-    reg [7:0]  accum_ones;
+    assign host_idle = (state == S_IDLE);
+    assign busy      = (state != S_IDLE);
 
-    reg [2:0]  cmd_mode;           // 0: single, 1: toggle100, 2: tmv11, 3: sweep500
-    reg        sampled_bit_reg;
-    reg [6:0]  pending_conf_addr;
+    // number of argument bytes for each command
+    function [2:0] args_of;
+        input [7:0] c;
+        begin
+            case (c)
+                8'h80: args_of = 3'd2;
+                8'h81, 8'hA1, 8'hF5: args_of = 3'd1;
+                8'h91: args_of = 3'd4;
+                8'hF4, 8'hF7: args_of = 3'd2;
+                default: args_of = 3'd0;
+            endcase
+        end
+    endfunction
+
+    task send1;
+        input [7:0] b;
+        begin
+            buf_[0] <= b;
+            tx_len  <= 5'd1;
+            tx_idx  <= 5'd0;
+            state   <= silent ? S_IDLE : S_SEND;
+        end
+    endtask
 
     always @(posedge clk) begin
         if (rst) begin
-            state              <= S_IDLE;
-            timer              <= 20'd0;
-            active_wait_target <= COUNT_6MS;
-            mode_short_wait    <= 1'b0;
-            puf_en             <= 1'b0;
-            challenge          <= 6'd0;
-            bit_select         <= 1'b0;
-            conf_override      <= 1'b0;
-            conf_manual        <= 3'd0;
-            conf_we            <= 1'b0;
-            conf_addr          <= 7'd0;
-            conf_wdata         <= 3'd0;
-            tmv_start          <= 1'b0;
-            tmv_sample_valid   <= 1'b0;
-            tmv_sample_bit     <= 1'b0;
-            toggle_count_out   <= 8'd0;
-            busy               <= 1'b0;
-            tx_start           <= 1'b0;
-            tx_byte            <= 8'd0;
-            loop_counter       <= 9'd0;
-            loop_target        <= 9'd0;
-            accum_ones         <= 8'd0;
-            cmd_mode           <= 3'd0;
-            sampled_bit_reg    <= 1'b0;
-            pending_conf_addr  <= 7'd0;
+            state           <= S_IDLE;
+            cmd             <= 8'd0;
+            nargs           <= 3'd0;
+            argi            <= 3'd0;
+            silent          <= 1'b0;
+            mres            <= R_BIT;
+            last_addr       <= 7'd0;
+            key_tmv         <= 1'b0;
+            kidx            <= 7'd0;
+            kf              <= 1'b0;
+            tx_len          <= 5'd0;
+            tx_idx          <= 5'd0;
+            tx_start        <= 1'b0;
+            tx_byte         <= 8'd0;
+            m_start         <= 1'b0;
+            m_addr          <= 7'd0;
+            m_use_ram       <= 1'b1;
+            m_conf          <= 3'd0;
+            m_short         <= 1'b0;
+            m_n             <= 16'd1;
+            ram_addr        <= 7'd0;
+            ram_we          <= 1'b0;
+            ram_wdata       <= 4'd0;
+            tmv_start       <= 1'b0;
+            eng_enroll      <= 1'b0;
+            eng_recal       <= 1'b0;
+            auto_en         <= 1'b0;
+            thr_temp        <= 12'd81;     // ~10 degC
+            thr_vccint      <= 12'd41;     // ~30 mV
+            toggle_count    <= 8'd0;
+            last_bit        <= 1'b0;
+            wait_short_mode <= 1'b0;
+            override_en     <= 1'b0;
+            override_conf   <= 3'd0;
+            for (q = 0; q < 4; q = q + 1)  arg[q]  <= 8'd0;
+            for (q = 0; q < 16; q = q + 1) buf_[q] <= 8'd0;
         end else begin
-            // Default strobe resets
-            tx_start         <= 1'b0;
-            conf_we          <= 1'b0;
-            tmv_start        <= 1'b0;
-            tmv_sample_valid <= 1'b0;
+            tx_start   <= 1'b0;
+            m_start    <= 1'b0;
+            ram_we     <= 1'b0;
+            tmv_start  <= 1'b0;
+            eng_enroll <= 1'b0;
+            eng_recal  <= 1'b0;
 
             case (state)
-                S_IDLE: begin
-                    busy   <= 1'b0;
-                    puf_en <= 1'b0;
-                    timer  <= 20'd0;
+            //-----------------------------------------------------------------
+            S_IDLE: begin
+                if (rx_dv) begin
+                    cmd    <= rx_byte;
+                    silent <= 1'b0;
+                    nargs  <= args_of(rx_byte);
+                    argi   <= 3'd0;
+                    state  <= (args_of(rx_byte) != 3'd0) ? S_ARG : S_EXEC;
+                end else if (btn_toggle) begin
+                    cmd <= 8'h90; silent <= 1'b1; state <= S_EXEC;
+                end else if (btn_recal) begin
+                    cmd <= 8'hF3; silent <= 1'b1; state <= S_EXEC;
+                end else if (btn_enroll) begin
+                    cmd <= 8'hF2; silent <= 1'b1; state <= S_EXEC;
+                end else if (btn_auto) begin
+                    auto_en <= ~auto_en;
+                end
+            end
+            S_ARG: if (rx_dv) begin
+                arg[argi] <= rx_byte;
+                argi      <= argi + 1'b1;
+                if (argi + 1'b1 == nargs) state <= S_EXEC;
+            end
 
-                    if (rx_dv) begin
-                        busy <= 1'b1;
-                        // Protocol decode
-                        if (rx_byte[7:6] == 2'b00) begin
-                            // 0x00 .. 0x3F: Read Bit 1 of cell (challenge = rx_byte[5:0])
-                            challenge          <= rx_byte[5:0];
-                            bit_select         <= 1'b0;
-                            cmd_mode           <= 3'd0; // Single read
-                            active_wait_target <= mode_short_wait ? COUNT_01MS : COUNT_6MS;
-                            state              <= S_DISCHARGE;
-                        end else if (rx_byte[7:6] == 2'b01) begin
-                            // 0x40 .. 0x7F: Read Bit 2 of cell (challenge = rx_byte[5:0])
-                            challenge          <= rx_byte[5:0];
-                            bit_select         <= 1'b1;
-                            cmd_mode           <= 3'd0; // Single read
-                            active_wait_target <= mode_short_wait ? COUNT_01MS : COUNT_6MS;
-                            state              <= S_DISCHARGE;
-                        end else if (rx_byte == 8'h80) begin
-                            // 0x80: Enter Configuration RAM write mode
-                            state <= S_CONF_WRITE_ADDR;
-                        end else if (rx_byte == 8'h90) begin
-                            // 0x90: Run 100x Toggle test (Step 6) on currently selected cell/conf
-                            cmd_mode     <= 3'd1;
-                            loop_counter <= 9'd0;
-                            loop_target  <= 9'd100;
-                            accum_ones   <= 8'd0;
-                            active_wait_target <= mode_short_wait ? COUNT_01MS : COUNT_6MS;
-                            state        <= S_DISCHARGE;
-                        end else if (rx_byte == 8'hA0) begin
-                            // 0xA0: Run TMV11 (Temporal Majority Voting)
-                            cmd_mode     <= 3'd2;
-                            loop_counter <= 9'd0;
-                            loop_target  <= 9'd11;
-                            tmv_start    <= 1'b1;
-                            active_wait_target <= mode_short_wait ? COUNT_01MS : COUNT_6MS;
-                            state        <= S_DISCHARGE;
-                        end else if (rx_byte == 8'hB0) begin
-                            // 0xB0: Toggle waiting time mode (6ms vs 0.1ms)
-                            mode_short_wait <= ~mode_short_wait;
-                            tx_byte  <= {7'd0, ~mode_short_wait};
-                            tx_start <= 1'b1;
-                            busy     <= 1'b0;
-                        end else if (rx_byte[7:4] == 4'hC) begin
-                            // 0xCn: Set manual config override (n = Conf[2:0])
-                            conf_override <= 1'b1;
-                            conf_manual   <= rx_byte[2:0];
-                            tx_byte       <= 8'hAA; // ACK
-                            tx_start      <= 1'b1;
-                            busy          <= 1'b0;
-                        end else if (rx_byte == 8'hDF) begin
-                            // 0xDF: Clear manual config override
-                            conf_override <= 1'b0;
-                            tx_byte       <= 8'hAA;
-                            tx_start      <= 1'b1;
-                            busy          <= 1'b0;
-                        end
+            //-----------------------------------------------------------------
+            // wait until the engine and the measurement unit are free
+            //-----------------------------------------------------------------
+            S_EXEC: if (!eng_busy && !m_busy) begin
+                if (cmd[7] == 1'b0) begin                       // single evaluation
+                    last_addr <= cmd[6:0];
+                    m_addr    <= cmd[6:0];
+                    m_use_ram <= ~override_en;
+                    m_conf    <= override_conf;
+                    m_short   <= wait_short_mode;
+                    m_n       <= 16'd1;
+                    mres      <= R_BIT;
+                    m_start   <= 1'b1;
+                    state     <= X_MEAS_W;
+                end else case (cmd)
+                    8'h80: begin
+                        ram_addr  <= arg[0][6:0];
+                        ram_wdata <= arg[1][3:0];
+                        ram_we    <= 1'b1;
+                        send1(8'h55);
                     end
-                end
-
-                // Configuration RAM Write Sub-states
-                S_CONF_WRITE_ADDR: begin
-                    if (rx_dv) begin
-                        pending_conf_addr <= rx_byte[6:0];
-                        state             <= S_CONF_WRITE_DATA;
+                    8'h81: begin
+                        ram_addr <= arg[0][6:0];
+                        state    <= X_RD;
                     end
-                end
-
-                S_CONF_WRITE_DATA: begin
-                    if (rx_dv) begin
-                        conf_we    <= 1'b1;
-                        conf_addr  <= pending_conf_addr;
-                        conf_wdata <= rx_byte[2:0];
-                        tx_byte    <= 8'h55; // ACK write success
-                        tx_start   <= 1'b1;
-                        state      <= S_IDLE;
+                    8'h90: begin
+                        m_addr    <= manual_en ? manual_addr : last_addr;
+                        m_use_ram <= manual_en ? 1'b0 : ~override_en;
+                        m_conf    <= manual_en ? manual_conf : override_conf;
+                        m_short   <= wait_short_mode;
+                        m_n       <= 16'd100;
+                        mres      <= R_COUNT8;
+                        m_start   <= 1'b1;
+                        state     <= X_MEAS_W;
                     end
-                end
-
-                //-------------------------------------------------------------
-                // Transient Race & Measurement Steps
-                //-------------------------------------------------------------
-                S_DISCHARGE: begin
-                    // Discharge line for 1 us with en=0 to remove capacitive memory
-                    puf_en <= 1'b0;
-                    if (timer < COUNT_1US) begin
-                        timer <= timer + 1'b1;
-                    end else begin
-                        timer  <= 20'd0;
-                        state  <= S_ASSERT_EN;
+                    8'h91: begin
+                        m_addr    <= {1'b0, arg[0][5:0]};
+                        m_use_ram <= 1'b0;
+                        m_conf    <= arg[1][2:0];
+                        m_short   <= arg[0][6];
+                        m_n       <= {arg[2], arg[3]};
+                        mres      <= R_COUNT16;
+                        m_start   <= 1'b1;
+                        state     <= X_MEAS_W;
                     end
-                end
-
-                S_ASSERT_EN: begin
-                    // Assert enable to start transient TERO race
-                    puf_en <= 1'b1;
-                    timer  <= 20'd0;
-                    state  <= S_WAIT_SETTLE;
-                end
-
-                S_WAIT_SETTLE: begin
-                    // Wait for the specified settling duration (6 ms or 0.1 ms)
-                    if (timer < active_wait_target) begin
-                        timer <= timer + 1'b1;
-                    end else begin
-                        state <= S_SAMPLE_BIT;
+                    8'hA1: begin
+                        ram_addr <= arg[0][6:0];
+                        state    <= X_TMV;
                     end
-                end
-
-                S_SAMPLE_BIT: begin
-                    // Sample the isolated PUF response bit
-                    sampled_bit_reg <= puf_resp;
-                    puf_en          <= 1'b0; // Turn off TERO immediately
-
-                    if (cmd_mode == 3'd0) begin
-                        // Single read mode -> send byte over UART
-                        state <= S_TX_RESULT;
-                    end else if (cmd_mode == 3'd1) begin
-                        // Toggle 100 test mode
-                        state <= S_TOGGLE_LOOP;
-                    end else if (cmd_mode == 3'd2) begin
-                        // TMV11 mode
-                        state <= S_TMV_LOOP;
+                    8'hB0: begin
+                        wait_short_mode <= ~wait_short_mode;
+                        send1({7'd0, ~wait_short_mode});
                     end
-                end
-
-                S_TX_RESULT: begin
-                    if (!tx_active && !tx_start) begin
-                        tx_byte  <= {7'd0, sampled_bit_reg};
-                        tx_start <= 1'b1;
-                        state    <= S_IDLE;
+                    8'hC0, 8'hC1, 8'hC2, 8'hC3, 8'hC4, 8'hC5, 8'hC6, 8'hC7: begin
+                        override_en   <= 1'b1;
+                        override_conf <= cmd[2:0];
+                        send1(8'hAA);
                     end
-                end
-
-                S_TOGGLE_LOOP: begin
-                    if (sampled_bit_reg)
-                        accum_ones <= accum_ones + 1'b1;
-
-                    loop_counter <= loop_counter + 1'b1;
-                    if (loop_counter + 1'b1 < loop_target) begin
-                        state <= S_DISCHARGE;
-                    end else begin
-                        // Finished 100 toggle evaluations!
-                        toggle_count_out <= accum_ones + (sampled_bit_reg ? 8'd1 : 8'd0);
-                        tx_byte          <= accum_ones + (sampled_bit_reg ? 8'd1 : 8'd0);
-                        tx_start         <= 1'b1;
-                        state            <= S_IDLE;
+                    8'hDF: begin
+                        override_en <= 1'b0;
+                        send1(8'hAA);
                     end
-                end
-
-                S_TMV_LOOP: begin
-                    tmv_sample_valid <= 1'b1;
-                    tmv_sample_bit   <= sampled_bit_reg;
-                    loop_counter     <= loop_counter + 1'b1;
-
-                    if (loop_counter + 1'b1 < loop_target) begin
-                        state <= S_DISCHARGE;
-                    end else begin
-                        // All 11 samples collected, wait 1 cycle for tmv_done
-                        if (tmv_done) begin
-                            tx_byte  <= {7'd0, tmv_voted_bit};
-                            tx_start <= 1'b1;
-                            state    <= S_IDLE;
-                        end
+                    8'hE0, 8'hE1: begin
+                        key_tmv <= cmd[0];
+                        kidx    <= 7'd0;
+                        for (q = 0; q < 16; q = q + 1) buf_[q] <= 8'd0;
+                        state   <= K_ADDR;
                     end
-                end
+                    8'hF0: begin
+                        buf_[0] <= {4'd0, temp_code[11:8]};   buf_[1] <= temp_code[7:0];
+                        buf_[2] <= {4'd0, vccint_code[11:8]}; buf_[3] <= vccint_code[7:0];
+                        buf_[4] <= {4'd0, vccaux_code[11:8]}; buf_[5] <= vccaux_code[7:0];
+                        tx_len  <= 5'd6;
+                        tx_idx  <= 5'd0;
+                        state   <= S_SEND;
+                    end
+                    8'hF2: begin
+                        eng_enroll <= 1'b1;
+                        state      <= X_ENG_W;
+                    end
+                    8'hF3: begin
+                        eng_recal <= 1'b1;
+                        state     <= X_ENG_W;
+                    end
+                    8'hF4: begin
+                        thr_temp <= {arg[0][3:0], arg[1]};
+                        send1(8'h55);
+                    end
+                    8'hF5: begin
+                        auto_en <= arg[0][0];
+                        send1(8'h55);
+                    end
+                    8'hF6: begin
+                        buf_[0] <= {5'd0, ref_valid, eng_busy, auto_en};
+                        buf_[1] <= st_events;
+                        buf_[2] <= st_unstable;
+                        buf_[3] <= st_fixed;
+                        buf_[4] <= st_failed;
+                        buf_[5] <= {4'd0, temp_ref[11:8]};
+                        buf_[6] <= temp_ref[7:0];
+                        buf_[7] <= {7'd0, drift};
+                        tx_len  <= 5'd8;
+                        tx_idx  <= 5'd0;
+                        state   <= S_SEND;
+                    end
+                    8'hF7: begin
+                        thr_vccint <= {arg[0][3:0], arg[1]};
+                        send1(8'h55);
+                    end
+                    8'hFF: send1(8'hC4);
+                    default: send1(8'hEE);
+                endcase
+            end
 
-                default: state <= S_IDLE;
+            //-----------------------------------------------------------------
+            X_MEAS_W: if (m_done) begin
+                case (mres)
+                    R_BIT: begin
+                        last_bit <= m_ones[0];
+                        send1({7'd0, m_ones[0]});
+                    end
+                    R_COUNT8: begin
+                        toggle_count <= m_ones[7:0];
+                        send1(m_ones[7:0]);
+                    end
+                    default: begin
+                        buf_[0] <= m_ones[15:8];
+                        buf_[1] <= m_ones[7:0];
+                        tx_len  <= 5'd2;
+                        tx_idx  <= 5'd0;
+                        state   <= silent ? S_IDLE : S_SEND;
+                    end
+                endcase
+            end
+
+            X_RD:  state <= X_RD2;                   // RAM address settles
+            X_RD2: send1({4'd0, ram_rdata});
+
+            X_TMV: begin                             // f is valid now
+                kf        <= ram_rdata[3];
+                m_addr    <= ram_addr;
+                m_use_ram <= 1'b1;
+                m_short   <= 1'b0;
+                m_n       <= 16'd11;
+                tmv_start <= 1'b1;
+                m_start   <= 1'b1;
+                state     <= X_TMV_W;
+            end
+            X_TMV_W: if (tmv_done && !m_busy && !m_start) begin
+                last_bit <= tmv_voted ^ kf;
+                send1({7'd0, tmv_voted ^ kf});
+            end
+
+            //-------------------------- 128-bit key --------------------------
+            K_ADDR: begin
+                ram_addr <= kidx;
+                state    <= K_F;
+            end
+            K_F: begin
+                kf        <= ram_rdata[3];
+                m_addr    <= kidx;
+                m_use_ram <= 1'b1;
+                m_short   <= 1'b0;                   // nominal 6 ms
+                m_n       <= key_tmv ? 16'd11 : 16'd1;
+                tmv_start <= key_tmv;
+                m_start   <= 1'b1;
+                state     <= K_W;
+            end
+            K_W: if ((key_tmv ? tmv_done : m_done) && !m_start && !m_busy) begin
+                buf_[kidx[6:3]][kidx[2:0]] <= (key_tmv ? tmv_voted : m_ones[0]) ^ kf;
+                if (kidx == 7'd127) begin
+                    tx_len <= 5'd16;
+                    tx_idx <= 5'd0;
+                    state  <= S_SEND;
+                end else begin
+                    kidx  <= kidx + 1'b1;
+                    state <= K_ADDR;
+                end
+            end
+
+            //---------------------- calibration engine -----------------------
+            X_ENG_W: if (eng_done) begin
+                if (cmd == 8'hF2)
+                    send1(8'h5A);
+                else begin
+                    buf_[0] <= st_unstable;
+                    buf_[1] <= st_fixed;
+                    buf_[2] <= st_failed;
+                    tx_len  <= 5'd3;
+                    tx_idx  <= 5'd0;
+                    state   <= silent ? S_IDLE : S_SEND;
+                end
+            end
+
+            //--------------------------- UART send ---------------------------
+            S_SEND: begin
+                if (tx_idx == tx_len)
+                    state <= S_IDLE;
+                else if (!tx_active) begin
+                    tx_byte  <= buf_[tx_idx];
+                    tx_start <= 1'b1;
+                    tx_idx   <= tx_idx + 1'b1;
+                    state    <= S_SEND_W1;
+                end
+            end
+            S_SEND_W1: if (tx_active)  state <= S_SEND_W2;
+            S_SEND_W2: if (!tx_active) state <= S_SEND;
+
+            default: state <= S_IDLE;
             endcase
         end
     end

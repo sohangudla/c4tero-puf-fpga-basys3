@@ -1,138 +1,155 @@
 #!/usr/bin/env python3
 """
-=============================================================================
-Script: calibration.py
-Description: C4TERO Calibration Engine (Alpha & Beta Factors, OC Selection)
-Reference: "C4TERO PUF", IEEE TCSI 2025 (Section III-B, Fig. 6)
-=============================================================================
+C4TERO calibration (alpha and beta factors, optimal-configuration selection).
+
+Reference: F. Spagnolo et al., IEEE TCSI 72(2), 2025, Sec. III-B and Fig. 6.
+
+* Table II below is transcribed from the paper and matches the LUT INIT values
+  in rtl/c4tero_cell.v (checked row by row).
+* beta(t, v): XNOR popcount between the 14 multiplexer selectors (MX1..MX7 of
+  the up and down branches) of Conf t and Conf v, divided by 14. MX2, MX4 and
+  MX6 are always 1, so they always match.
+* alpha(j, i): instability of Conf j of cell i = min(#ones, #zeros) / N, worst
+  case of the 6 ms and 0.1 ms readings (range 0 .. 0.5).
+* Selection follows Fig. 6 exactly as the hardware engine (rtl/calib_engine.v)
+  does it, including tie-breaking (lowest index; beta ties by Conf index), so
+  host and on-chip calibration choose the same configurations.
+
+Run directly to print the beta matrix and the ascending-beta order, or with
+--check-dump sim/run/tb_puf_top/enroll_dump.txt to verify the hardware choices.
 """
 
+import argparse
+import csv
 import numpy as np
 
-# Exact Table II from IEEE TCSI 2025:
-# Branch up:   [S1, S3, S5, S7], D1_is_not, D5_is_not
-# Branch down: [S1, S3, S5, S7], D1_is_not, D5_is_not
+# Table II: Conf -> (S1, S3, S5, S7, D1, D5) per branch (True = "not")
 TABLE_II_UP = {
-    0: ([0, 0, 1, 1], True,  False), # 000
-    1: ([0, 0, 1, 1], True,  False), # 001
-    2: ([1, 1, 0, 0], False, True),  # 010
-    3: ([1, 1, 0, 0], False, True),  # 011
-    4: ([0, 1, 0, 1], True,  False), # 100
-    5: ([0, 0, 1, 0], False, True),  # 101: Corrected
-    6: ([0, 1, 1, 0], True,  False), # 110: Corrected
-    7: ([1, 0, 0, 1], False, True),  # 111
+    0: ([0, 0, 1, 1], True,  False),
+    1: ([0, 0, 1, 1], True,  False),
+    2: ([1, 1, 0, 0], False, True),
+    3: ([1, 1, 0, 0], False, True),
+    4: ([0, 1, 0, 1], True,  False),
+    5: ([0, 0, 1, 0], False, True),
+    6: ([0, 1, 1, 0], True,  False),
+    7: ([1, 0, 0, 1], False, True),
+}
+TABLE_II_DOWN = {
+    0: ([0, 0, 1, 1], True,  False),
+    1: ([1, 1, 0, 0], False, True),
+    2: ([0, 0, 1, 1], True,  False),
+    3: ([1, 1, 0, 0], False, True),
+    4: ([0, 1, 0, 1], True,  False),
+    5: ([0, 0, 1, 0], False, True),
+    6: ([0, 1, 1, 0], True,  False),
+    7: ([1, 0, 0, 1], False, True),
 }
 
-TABLE_II_DOWN = {
-    0: ([0, 0, 1, 1], True,  False), # 000
-    1: ([1, 1, 0, 0], False, True),  # 001
-    2: ([0, 0, 1, 1], True,  False), # 010
-    3: ([1, 1, 0, 0], False, True),  # 011
-    4: ([0, 1, 0, 1], True,  False), # 100
-    5: ([0, 0, 1, 0], False, True),  # 101: Corrected
-    6: ([0, 1, 1, 0], True,  False), # 110: Corrected
-    7: ([1, 0, 0, 1], False, True),  # 111
-}
 
 def get_14_selectors(conf):
-    """
-    Returns the 14 compared multiplexer selectors for a configuration:
-    7 from up branch (MX1..MX7) + 7 from down branch (MX1..MX7).
-    Even position multiplexers (MX2, MX4, MX6) are fixed to 1.
-    """
-    up_s = TABLE_II_UP[conf][0]
-    down_s = TABLE_II_DOWN[conf][0]
-    
-    # [MX1, MX2, MX3, MX4, MX5, MX6, MX7]
-    sel_up = [up_s[0], 1, up_s[1], 1, up_s[2], 1, up_s[3]]
-    sel_down = [down_s[0], 1, down_s[1], 1, down_s[2], 1, down_s[3]]
-    return sel_up + sel_down
+    """Selectors [MX1..MX7] of the up branch followed by those of the down branch."""
+    up = TABLE_II_UP[conf][0]
+    dn = TABLE_II_DOWN[conf][0]
+    return [up[0], 1, up[1], 1, up[2], 1, up[3]] + [dn[0], 1, dn[1], 1, dn[2], 1, dn[3]]
+
 
 def compute_beta_matrix():
-    """
-    Computes 8x8 Beta matrix: normalized XNOR Popcount over 14 selectors.
-    Beta measures physical similarity / correlation between configurations.
-    """
-    beta = np.zeros((8, 8), dtype=float)
-    num_selectors = 14
+    """8x8 beta matrix (normalised XNOR popcount over 14 selectors)."""
+    beta = np.zeros((8, 8))
     for t in range(8):
         for v in range(8):
-            st = np.array(get_14_selectors(t))
-            sv = np.array(get_14_selectors(v))
-            matches = np.sum(st == sv)
-            beta[t, v] = matches / num_selectors
+            beta[t, v] = np.sum(np.array(get_14_selectors(t)) == np.array(get_14_selectors(v))) / 14.0
     return beta
 
+
+def beta_order(conf, beta=None):
+    """Other Confs sorted by ascending beta w.r.t. conf, ties by Conf index (Fig. 6b 'G')."""
+    beta = compute_beta_matrix() if beta is None else beta
+    return sorted([v for v in range(8) if v != conf], key=lambda v: (beta[conf, v], v))
+
+
+def alpha_from_counts(ones_long, ones_short, n):
+    """alpha = worst case of min(ones, n - ones) / n at the two waiting times."""
+    a_l = np.minimum(ones_long, n - ones_long) / n
+    a_s = np.minimum(ones_short, n - ones_short) / n
+    return np.maximum(a_l, a_s)
+
+
 def compute_alpha_matrix(readings_6ms, readings_01ms):
-    """
-    Computes 8x64 Alpha matrix (instability).
-    Input: readings matrices of shape (8, 64, 500) with binary 0/1 values.
-    Alpha = fraction of bit flippings = min(zeros, ones) / 500.
-    Keeps worst-case (maximum) alpha between 6ms and 0.1ms.
-    """
-    assert readings_6ms.shape == (8, 64, 500)
-    assert readings_01ms.shape == (8, 64, 500)
+    """alpha (8 x 64) from raw readings of shape (8, 64, N) with values 0/1."""
+    n = readings_6ms.shape[2]
+    return alpha_from_counts(readings_6ms.sum(axis=2), readings_01ms.sum(axis=2), n)
 
-    ones_6ms = np.sum(readings_6ms, axis=2)
-    flips_6ms = np.minimum(ones_6ms, 500 - ones_6ms) / 500.0
 
-    ones_01ms = np.sum(readings_01ms, axis=2)
-    flips_01ms = np.minimum(ones_01ms, 500 - ones_01ms) / 500.0
+def select_cell(alpha_col, beta=None):
+    """Fig. 6 for one cell. alpha_col: 8 alpha values. Returns (OC(i), OC(i+64))."""
+    a = list(alpha_col)
+    zero = [j for j in range(8) if a[j] == 0]
+    oc1 = zero[0] if zero else int(np.argmin(a))           # argmin -> first minimum
+    g = beta_order(oc1, beta)
+    zero2 = [v for v in g if a[v] == 0]
+    if zero2:
+        oc2 = zero2[0]
+    else:
+        oc2 = min(g, key=lambda v: (a[v], g.index(v)))      # first minimum in G order
+    return oc1, oc2
 
-    # Element-wise worst case instability
-    alpha_worst = np.maximum(flips_6ms, flips_01ms)
-    return alpha_worst
 
-def select_optimal_configurations(alpha_matrix, beta_matrix):
-    """
-    Selects 2 optimal configurations per cell:
-      - OC(i) for Bit 1: First config with alpha == 0 (or min alpha).
-      - OC(i+64) for Bit 2: Min alpha among least-correlated configs to OC(i).
-    """
-    num_cells = 64
-    oc_bit1 = np.zeros(num_cells, dtype=int)
-    oc_bit2 = np.zeros(num_cells, dtype=int)
+def select_optimal_configurations(alpha_matrix, beta_matrix=None):
+    """alpha_matrix: 8 x 64. Returns oc_bit1[64], oc_bit2[64], conf_memory[128]."""
+    beta = compute_beta_matrix() if beta_matrix is None else beta_matrix
+    oc1 = np.zeros(64, dtype=int)
+    oc2 = np.zeros(64, dtype=int)
+    for i in range(64):
+        oc1[i], oc2[i] = select_cell(alpha_matrix[:, i], beta)
+    return oc1, oc2, np.concatenate([oc1, oc2])
 
-    for i in range(num_cells):
-        col_alpha = alpha_matrix[:, i]
 
-        # 1. Select OC(i) for Bit 1
-        zero_candidates = np.where(col_alpha == 0.0)[0]
-        if len(zero_candidates) > 0:
-            c1 = zero_candidates[0]
-        else:
-            c1 = np.argmin(col_alpha)
-        oc_bit1[i] = c1
+def load_campaign_csv(path):
+    """Read sw/campaign.py output -> (alpha 8x64, n, ones_long 8x64, ones_short 8x64)."""
+    ones = {}
+    n = None
+    with open(path, newline="") as fp:
+        for row in csv.DictReader(fp):
+            key = (int(row["cell"]), int(row["conf"]), row["wait"])
+            ones[key] = int(row["ones"])
+            n = int(row["n"])
+    ol = np.zeros((8, 64), dtype=int)
+    os_ = np.zeros((8, 64), dtype=int)
+    for (c, j, w), v in ones.items():
+        (ol if w == "6ms" else os_)[j, c] = v
+    return alpha_from_counts(ol, os_, n), n, ol, os_
 
-        # 2. Select OC(i+64) for Bit 2:
-        beta_row = beta_matrix[c1, :].copy()
-        remaining_configs = [c for c in range(8) if c != c1]
-        sorted_by_beta = sorted(remaining_configs, key=lambda c: (beta_row[c], col_alpha[c]))
-        
-        c2 = sorted_by_beta[0]
-        best_alpha = col_alpha[c2]
-        for candidate in sorted_by_beta:
-            if col_alpha[candidate] < best_alpha:
-                best_alpha = col_alpha[candidate]
-                c2 = candidate
-            if col_alpha[candidate] == 0.0:
-                c2 = candidate
-                break
-        oc_bit2[i] = c2
 
-    conf_memory_128 = np.concatenate([oc_bit1, oc_bit2])
-    return oc_bit1, oc_bit2, conf_memory_128
+def check_dump(path):
+    """Compare the hardware engine's choices (testbench dump) with select_cell()."""
+    bad = 0
+    rows = 0
+    for line in open(path):
+        if line.startswith("#") or not line.strip():
+            continue
+        v = [int(x) for x in line.split()]
+        cell, alphas, hw1, hw2 = v[0], v[1:9], v[9], v[10]
+        sw1, sw2 = select_cell(alphas)
+        rows += 1
+        if (sw1, sw2) != (hw1, hw2):
+            bad += 1
+            print(f"cell {cell}: hardware ({hw1},{hw2}) python ({sw1},{sw2}) alpha={alphas}")
+    print(f"checked {rows} cells, {bad} mismatches")
+    return bad == 0 and rows == 64
 
-if __name__ == '__main__':
-    print("=" * 70)
-    print(">> C4TERO CALIBRATION ENGINE - THEORETICAL VERIFICATION")
-    print("=" * 70)
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--check-dump", help="enroll_dump.txt written by sim/tb_puf_top.v")
+    args = ap.parse_args()
+    if args.check_dump:
+        raise SystemExit(0 if check_dump(args.check_dump) else 1)
     beta = compute_beta_matrix()
-    print("Beta Matrix (Physical Correlation between Configurations):")
-    for r in range(8):
-        print(f"Conf {r:03b}: " + " ".join(f"{beta[r, c]:.2f}" for c in range(8)))
-
-    least_corr_with_000 = np.argmin([beta[0, c] if c != 0 else 999 for c in range(8)])
-    print(f"\nConfiguration least correlated with 000: {least_corr_with_000:03b} "
-          f"(Correlation = {beta[0, least_corr_with_000]:.3f})")
-    print(">> Verified: Matches Base IEEE Paper (Section IV-A & Fig. 9c)!")
+    print("beta matrix (from Table II, not a measurement):")
+    for t in range(8):
+        print(f"  Conf {t:03b}: " + " ".join(f"{beta[t, v]:.3f}" for v in range(8)))
+    print("ascending-beta order G (used by rtl/calib_engine.v):")
+    for t in range(8):
+        print(f"  {t}: {beta_order(t, beta)}")
+    print(f"least correlated with 000: {beta_order(0, beta)[0]:03b} (beta = {beta[0, 3]:.3f})")
